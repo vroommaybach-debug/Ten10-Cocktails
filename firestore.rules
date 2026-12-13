@@ -1,0 +1,583 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Security Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'junestudioimagineai@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidLeadStatus(status) {
+      return status in ['new', 'contacted', 'confirmed', 'completed', 'archived'];
+    }
+
+    function isTerminalLeadStatus(status) {
+      return status in ['completed', 'archived'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidMenuItem(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'name', 'category', 'shortNote', 'description',
+          'tastingNotes', 'unitLabel', 'servingsEstimate', 'priceNgn',
+          'featured', 'available', 'sortOrder', 'accentTone', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'name', 'category', 'shortNote', 'description',
+          'tastingNotes', 'unitLabel', 'servingsEstimate', 'priceNgn',
+          'featured', 'available', 'sortOrder', 'accentTone', 'image', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.slug, 1, 100) && data.slug.matches('^[a-z0-9\\-]+$')
+        && isNonEmptyString(data.name, 2, 120)
+        && data.category in ['Cocktails', 'Juices', 'Mixers', 'Liquids']
+        && isNonEmptyString(data.shortNote, 2, 200)
+        && isNonEmptyString(data.description, 5, 1000)
+        && data.tastingNotes is list && data.tastingNotes.size() <= 8
+        && (data.tastingNotes.size() == 0 || isNonEmptyString(data.tastingNotes[0], 1, 60))
+        && isNonEmptyString(data.unitLabel, 1, 60)
+        && isNonEmptyString(data.servingsEstimate, 1, 80)
+        && data.priceNgn is number && data.priceNgn >= 0 && data.priceNgn <= 100000000
+        && data.featured is bool
+        && data.available is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.accentTone in ['purple', 'green', 'yellow']
+        && isOptionalString(data, 'image', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPackage(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'name', 'tagline', 'guestRange', 'serviceWindow',
+          'priceBasis', 'featured', 'published', 'inclusions', 'bestFor',
+          'comparisonSpecs', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'name', 'tagline', 'guestRange', 'serviceWindow',
+          'priceBasis', 'startingPriceNgn', 'featured', 'published', 'inclusions',
+          'bestFor', 'comparisonSpecs', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.slug, 1, 80) && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.name in ['Essentials', 'Signature', 'Premium', 'Custom']
+        && isNonEmptyString(data.tagline, 2, 240)
+        && isNonEmptyString(data.guestRange, 2, 80)
+        && isNonEmptyString(data.serviceWindow, 2, 120)
+        && isNonEmptyString(data.priceBasis, 2, 100)
+        && (!('startingPriceNgn' in data) || data.startingPriceNgn == null || (data.startingPriceNgn is number && data.startingPriceNgn >= 0))
+        && data.featured is bool
+        && data.published is bool
+        && data.inclusions is list && data.inclusions.size() >= 1 && data.inclusions.size() <= 12
+        && isNonEmptyString(data.inclusions[0], 2, 200)
+        && isNonEmptyString(data.bestFor, 2, 240)
+        && data.comparisonSpecs is map
+        && data.comparisonSpecs.keys().hasAll([
+          'bartenders', 'cocktailSelection', 'juiceStation', 'glasswareAndIce', 'setupAndBreakdown'
+        ])
+        && data.comparisonSpecs.keys().hasOnly([
+          'bartenders', 'cocktailSelection', 'juiceStation', 'glasswareAndIce', 'setupAndBreakdown'
+        ])
+        && isNonEmptyString(data.comparisonSpecs.bartenders, 1, 140)
+        && isNonEmptyString(data.comparisonSpecs.cocktailSelection, 1, 140)
+        && isNonEmptyString(data.comparisonSpecs.juiceStation, 1, 140)
+        && isNonEmptyString(data.comparisonSpecs.glasswareAndIce, 1, 140)
+        && isNonEmptyString(data.comparisonSpecs.setupAndBreakdown, 1, 140)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll([
+          'id', 'index', 'title', 'subtitle', 'description',
+          'highlights', 'ctaLabel', 'ctaHref', 'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'index', 'title', 'subtitle', 'description',
+          'highlights', 'ctaLabel', 'ctaHref', 'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.index, 1, 10)
+        && isNonEmptyString(data.title, 2, 120)
+        && isNonEmptyString(data.subtitle, 2, 180)
+        && isNonEmptyString(data.description, 5, 1000)
+        && data.highlights is list && data.highlights.size() >= 1 && data.highlights.size() <= 10
+        && isNonEmptyString(data.highlights[0], 2, 200)
+        && isNonEmptyString(data.ctaLabel, 2, 80)
+        && isNonEmptyString(data.ctaHref, 1, 200)
+        && data.published is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryEvent(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'title', 'eventType', 'location', 'guestCountLabel',
+          'summary', 'poursServed', 'outcomeMetric', 'accentTone', 'published',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'title', 'eventType', 'location', 'guestCountLabel',
+          'summary', 'poursServed', 'outcomeMetric', 'accentTone', 'image',
+          'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.slug, 1, 100) && data.slug.matches('^[a-z0-9\\-]+$')
+        && isNonEmptyString(data.title, 2, 160)
+        && data.eventType in ['Weddings', 'Birthdays', 'Corporate', 'Launches', 'Private Parties']
+        && isNonEmptyString(data.location, 2, 120)
+        && isNonEmptyString(data.guestCountLabel, 2, 60)
+        && isNonEmptyString(data.summary, 5, 800)
+        && data.poursServed is list && data.poursServed.size() >= 1 && data.poursServed.size() <= 10
+        && isNonEmptyString(data.poursServed[0], 1, 100)
+        && isNonEmptyString(data.outcomeMetric, 2, 120)
+        && data.accentTone in ['purple', 'green', 'yellow']
+        && isOptionalString(data, 'image', 500)
+        && data.published is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestimonial(data) {
+      return data.keys().hasAll([
+          'id', 'quote', 'author', 'role', 'eventType', 'location',
+          'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'quote', 'author', 'role', 'eventType', 'location',
+          'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.quote, 10, 600)
+        && isNonEmptyString(data.author, 2, 100)
+        && isNonEmptyString(data.role, 2, 100)
+        && isNonEmptyString(data.eventType, 2, 80)
+        && isNonEmptyString(data.location, 2, 120)
+        && data.published is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll([
+          'id', 'category', 'question', 'answer', 'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'category', 'question', 'answer', 'published', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.category in ['Pricing', 'Logistics', 'Menu & Safety', 'Bookings']
+        && isNonEmptyString(data.question, 5, 240)
+        && isNonEmptyString(data.answer, 5, 1200)
+        && data.published is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPageContent(data) {
+      return data.keys().hasAll([
+          'id', 'homeHeroEyebrow', 'homeHeroHeadline', 'homeHeroSubheadline',
+          'homeScorecardEyebrow', 'homeScorecardHeadline', 'homeSignatureEyebrow',
+          'homeSignatureHeadline', 'homeTestimonialsEyebrow', 'homeTestimonialsHeadline',
+          'homeClosingEyebrow', 'homeClosingHeadline', 'homeClosingBody', 'published', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'homeHeroEyebrow', 'homeHeroHeadline', 'homeHeroSubheadline',
+          'homeScorecardEyebrow', 'homeScorecardHeadline', 'homeSignatureEyebrow',
+          'homeSignatureHeadline', 'homeTestimonialsEyebrow', 'homeTestimonialsHeadline',
+          'homeClosingEyebrow', 'homeClosingHeadline', 'homeClosingBody', 'published', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.homeHeroEyebrow, 2, 120)
+        && isNonEmptyString(data.homeHeroHeadline, 2, 160)
+        && isNonEmptyString(data.homeHeroSubheadline, 5, 400)
+        && isNonEmptyString(data.homeScorecardEyebrow, 2, 120)
+        && isNonEmptyString(data.homeScorecardHeadline, 2, 160)
+        && isNonEmptyString(data.homeSignatureEyebrow, 2, 120)
+        && isNonEmptyString(data.homeSignatureHeadline, 2, 160)
+        && isNonEmptyString(data.homeTestimonialsEyebrow, 2, 120)
+        && isNonEmptyString(data.homeTestimonialsHeadline, 2, 160)
+        && isNonEmptyString(data.homeClosingEyebrow, 2, 120)
+        && isNonEmptyString(data.homeClosingHeadline, 2, 160)
+        && isNonEmptyString(data.homeClosingBody, 5, 400)
+        && data.published is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderLineItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'name', 'unitLabel', 'priceNgn', 'quantity'])
+        && item.keys().hasOnly(['id', 'name', 'category', 'unitLabel', 'priceNgn', 'quantity'])
+        && isValidId(item.id)
+        && isNonEmptyString(item.name, 1, 140)
+        && isOptionalString(item, 'category', 40)
+        && isNonEmptyString(item.unitLabel, 1, 60)
+        && item.priceNgn is number && item.priceNgn >= 0 && item.priceNgn <= 100000000
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 999;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'refId', 'status', 'customerName', 'customerPhone', 'deliveryArea',
+          'deliveryAddress', 'preferredDate', 'items', 'totalUnits',
+          'estimatedSubtotalNgn', 'whatsappMessage', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refId', 'status', 'customerName', 'customerPhone', 'customerEmail',
+          'deliveryArea', 'deliveryAddress', 'preferredDate', 'preferredTime',
+          'notes', 'items', 'totalUnits', 'estimatedSubtotalNgn',
+          'whatsappMessage', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.refId, 8, 40)
+        && data.refId.matches('^TEN10-O-[0-9]{6}-[0-9]{4}$')
+        && isValidLeadStatus(data.status)
+        && isNonEmptyString(data.customerName, 2, 120)
+        && isNonEmptyString(data.customerPhone, 7, 30)
+        && isOptionalString(data, 'customerEmail', 160)
+        && isNonEmptyString(data.deliveryArea, 2, 120)
+        && isNonEmptyString(data.deliveryAddress, 5, 300)
+        && isNonEmptyString(data.preferredDate, 4, 40)
+        && isOptionalString(data, 'preferredTime', 40)
+        && isOptionalString(data, 'notes', 1000)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidOrderLineItem(data.items[0])
+        && data.totalUnits is int && data.totalUnits >= 1 && data.totalUnits <= 5000
+        && data.estimatedSubtotalNgn is number && data.estimatedSubtotalNgn >= 0
+        && isNonEmptyString(data.whatsappMessage, 10, 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuote(data) {
+      return data.keys().hasAll([
+          'refId', 'status', 'packageSlug', 'packageLabel', 'eventType',
+          'eventDate', 'guestCount', 'venueLocation', 'fullName', 'phone',
+          'whatsappMessage', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refId', 'status', 'packageSlug', 'packageLabel', 'serviceFocus',
+          'eventType', 'eventDate', 'guestCount', 'venueLocation', 'fullName',
+          'phone', 'email', 'notes', 'whatsappMessage', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.refId, 8, 40)
+        && data.refId.matches('^TEN10-Q-[0-9]{6}-[0-9]{4}$')
+        && isValidLeadStatus(data.status)
+        && isNonEmptyString(data.packageSlug, 2, 60)
+        && isNonEmptyString(data.packageLabel, 2, 120)
+        && isOptionalString(data, 'serviceFocus', 120)
+        && isNonEmptyString(data.eventType, 2, 80)
+        && isNonEmptyString(data.eventDate, 4, 40)
+        && data.guestCount is int && data.guestCount >= 10 && data.guestCount <= 50000
+        && isNonEmptyString(data.venueLocation, 3, 240)
+        && isNonEmptyString(data.fullName, 2, 120)
+        && isNonEmptyString(data.phone, 7, 30)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'notes', 1200)
+        && isNonEmptyString(data.whatsappMessage, 10, 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'refId', 'status', 'packageSlug', 'packageLabel', 'eventType',
+          'eventDate', 'startTime', 'guestCount', 'venueLocation', 'fullName',
+          'phone', 'whatsappMessage', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'refId', 'status', 'packageSlug', 'packageLabel', 'serviceFocus',
+          'eventType', 'eventDate', 'startTime', 'guestCount', 'venueLocation',
+          'fullName', 'phone', 'email', 'notes', 'whatsappMessage', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.refId, 8, 40)
+        && data.refId.matches('^TEN10-B-[0-9]{6}-[0-9]{4}$')
+        && isValidLeadStatus(data.status)
+        && isNonEmptyString(data.packageSlug, 2, 60)
+        && isNonEmptyString(data.packageLabel, 2, 120)
+        && isOptionalString(data, 'serviceFocus', 120)
+        && isNonEmptyString(data.eventType, 2, 80)
+        && isNonEmptyString(data.eventDate, 4, 40)
+        && isNonEmptyString(data.startTime, 2, 40)
+        && data.guestCount is int && data.guestCount >= 10 && data.guestCount <= 50000
+        && isNonEmptyString(data.venueLocation, 3, 240)
+        && isNonEmptyString(data.fullName, 2, 120)
+        && isNonEmptyString(data.phone, 7, 30)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'notes', 1200)
+        && isNonEmptyString(data.whatsappMessage, 10, 4000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'displayName', 'createdAt'])
+        && data.uid == uid
+        && isNonEmptyString(data.email, 3, 160)
+        && data.role == 'admin'
+        && isOptionalString(data, 'displayName', 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdAt'
+        ])
+        && data.actorUid == request.auth.uid
+        && isNonEmptyString(data.actorEmail, 3, 160)
+        && isNonEmptyString(data.action, 2, 80)
+        && isNonEmptyString(data.entityType, 2, 60)
+        && isNonEmptyString(data.entityId, 1, 128)
+        && isNonEmptyString(data.summary, 2, 300)
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Public Catalog & Storefront Copy Collections (Non-PII)
+    // Queries use where('available', '==', true) on menu and where('published', '==', true) elsewhere
+    // -------------------------------------------------------------------------
+    match /menu/{itemId} {
+      allow get: if isValidId(itemId) && (resource == null || existing().available == true || isAdmin());
+      allow list: if existing().available == true || isAdmin();
+      allow create: if isAdmin() && isValidId(itemId) && isValidMenuItem(incoming())
+        && incoming().id == itemId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(itemId) && isValidMenuItem(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'name', 'category', 'shortNote', 'description', 'tastingNotes',
+          'unitLabel', 'servingsEstimate', 'priceNgn', 'featured', 'available',
+          'sortOrder', 'accentTone', 'image', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /packages/{packageId} {
+      allow get: if isValidId(packageId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(packageId) && isValidPackage(incoming())
+        && incoming().id == packageId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(packageId) && isValidPackage(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'name', 'tagline', 'guestRange', 'serviceWindow', 'priceBasis',
+          'startingPriceNgn', 'featured', 'published', 'inclusions', 'bestFor',
+          'comparisonSpecs', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(serviceId) && isValidService(incoming())
+        && incoming().id == serviceId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(serviceId) && isValidService(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'index', 'title', 'subtitle', 'description', 'highlights',
+          'ctaLabel', 'ctaHref', 'published', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(eventId) && isValidGalleryEvent(incoming())
+        && incoming().id == eventId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(eventId) && isValidGalleryEvent(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'title', 'eventType', 'location', 'guestCountLabel',
+          'summary', 'poursServed', 'outcomeMetric', 'accentTone',
+          'image', 'published', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    match /testimonials/{testimonialId} {
+      allow get: if isValidId(testimonialId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(testimonialId) && isValidTestimonial(incoming())
+        && incoming().id == testimonialId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(testimonialId) && isValidTestimonial(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'quote', 'author', 'role', 'eventType', 'location', 'published', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(testimonialId);
+    }
+
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(faqId) && isValidFaq(incoming())
+        && incoming().id == faqId
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(faqId) && isValidFaq(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'question', 'answer', 'published', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(faqId);
+    }
+
+    match /pages/{pageId} {
+      allow get: if isValidId(pageId) && (resource == null || existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isAdmin() && isValidId(pageId) && isValidPageContent(incoming())
+        && incoming().id == pageId
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(pageId) && isValidPageContent(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'homeHeroEyebrow', 'homeHeroHeadline', 'homeHeroSubheadline',
+          'homeScorecardEyebrow', 'homeScorecardHeadline', 'homeSignatureEyebrow',
+          'homeSignatureHeadline', 'homeTestimonialsEyebrow', 'homeTestimonialsHeadline',
+          'homeClosingEyebrow', 'homeClosingHeadline', 'homeClosingBody',
+          'published', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Lead Capture Collections (Strict Public Create-Only, Admin-Only Reads/Updates)
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(orderId) && isValidOrder(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming())
+        && (!isTerminalLeadStatus(existing().status) || isAdmin())
+        && incoming().refId == existing().refId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /quotes/{quoteId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(quoteId) && isValidQuote(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(quoteId) && isValidQuote(incoming())
+        && (!isTerminalLeadStatus(existing().status) || isAdmin())
+        && incoming().refId == existing().refId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(quoteId);
+    }
+
+    match /bookings/{bookingId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(bookingId) && isValidBooking(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(bookingId) && isValidBooking(incoming())
+        && (!isTerminalLeadStatus(existing().status) || isAdmin())
+        && incoming().refId == existing().refId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Admin Allowlist, Audit Logs & Connectivity Probe
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /activity_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidActivityLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

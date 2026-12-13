@@ -1,11 +1,54 @@
-<div align="center">
+# Ten10 Cocktails
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Brand-led web storefront, WhatsApp commerce engine, and event bar booking platform for **Ten10 Cocktails** (Lagos, Nigeria).
 
-  <h1>Built with AI Studio</h2>
+**Brand Promise:** A perfect 10 at every event.  
+**Footer Tagline:** Imagined By Junestudios
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Tech Stack
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- **Framework:** Next.js 15 (App Router, TypeScript)
+- **Styling:** Tailwind CSS v4
+- **Motion:** GSAP (`@gsap/react`), Motion (`motion/react`), Lenis smooth scroll
+- **State:** Zustand (persisted cart)
+- **Backend & Storage:** Firebase (Auth, Cloud Firestore, Storage)
+- **Messaging:** WhatsApp deep links (`https://wa.me/2348038408776`)
+- **Analytics & Hosting:** Vercel Analytics, Speed Insights, GitHub -> Vercel auto-deploy
 
-</div>
+## Getting Started
+
+1. **Install dependencies:**
+
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment variables:**
+
+   Copy `.env.example` to `.env.local` and fill in your Firebase and site values:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   Ensure every variable listed in `.env.example` (except local-only overrides) is also registered in your **Vercel Project Settings -> Environment Variables** for both **Production** and **Preview** environments so GitHub-to-Vercel deployments never disconnect from local configuration.
+
+3. **Run the development server:**
+
+   ```bash
+   npm run dev
+   ```
+
+   Open [http://localhost:3000](http://localhost:3000).
+
+4. **Build and lint:**
+
+   ```bash
+   npm run lint
+   npm run build
+   ```
+
+## Brand Assets
+
+- `/public/brand/logo.png`: Background-removed Ten10 Cocktails emblem.
+- `/app/icon.png`, `/app/apple-icon.png`, `/public/favicon.ico`: Generated from the brand emblem.

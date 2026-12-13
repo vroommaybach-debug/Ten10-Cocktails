@@ -1,0 +1,165 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  /* Brand Colour Tokens */
+  --color-ink: #0d0716;
+  --color-purple: #5b1fa8;
+  --color-purple-soft: #2a0f47;
+  --color-green: #1fbf75;
+  --color-green-deep: #0b5b3a;
+  --color-yellow: #ffd23f;
+  --color-cream: #fff7e6;
+  --color-muted: #b9a9cf;
+
+  /* Typography Families (bound via next/font CSS variables on <html>) */
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-ink);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    scroll-behavior: auto;
+  }
+
+  body {
+    background-color: var(--color-ink);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  /* Accessible keyboard focus indicator across interactive controls */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-yellow);
+    outline-offset: 3px;
+  }
+}
+
+/* Fluid Typography Helpers */
+.type-hero {
+  font-family: var(--font-display);
+  font-size: clamp(2.35rem, 5.4vw, 4.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+
+.type-display {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3.6vw, 3.25rem);
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+
+.type-subhead {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+
+.type-eyebrow {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(1.05rem, 1.4vw, 1.35rem);
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+}
+
+/* Grain Texture Overlay (subtle organic film texture) */
+.bg-grain {
+  position: relative;
+}
+
+.bg-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 220px 220px;
+  z-index: 1;
+}
+
+/* Glass Surface (single-elevation translucent container) */
+.glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(42, 15, 71, 0.72) 0%,
+    rgba(13, 7, 22, 0.84) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 247, 230, 0.12);
+}
+
+.glass-nav {
+  background: rgba(13, 7, 22, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 247, 230, 0.1);
+}
+
+/* Radial Ambient Glows (purple top-right, green bottom-left) */
+.glow-ambient {
+  background-image:
+    radial-gradient(
+      circle at 88% 12%,
+      rgba(91, 31, 168, 0.34) 0%,
+      rgba(91, 31, 168, 0.08) 32%,
+      transparent 60%
+    ),
+    radial-gradient(
+      circle at 12% 88%,
+      rgba(31, 191, 117, 0.18) 0%,
+      rgba(11, 91, 58, 0.08) 30%,
+      transparent 58%
+    );
+}
+
+.glow-purple-spot {
+  background: radial-gradient(
+    circle at center,
+    rgba(91, 31, 168, 0.38) 0%,
+    rgba(42, 15, 71, 0.12) 45%,
+    transparent 72%
+  );
+}
+
+.glow-green-spot {
+  background: radial-gradient(
+    circle at center,
+    rgba(31, 191, 117, 0.24) 0%,
+    rgba(11, 91, 58, 0.08) 45%,
+    transparent 72%
+  );
+}
+
+/* Reduced-Motion Safeguards */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

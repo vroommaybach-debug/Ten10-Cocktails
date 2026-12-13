@@ -1,0 +1,277 @@
+{
+  "entities": {
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Drink, juice, mixer, or bar liquid product available for ordering or event service.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Cocktails", "Juices", "Mixers", "Liquids"] },
+        "shortNote": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "tastingNotes": { "type": "array", "description": "Up to 8 tasting note labels (each max 60 chars)" },
+        "unitLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "servingsEstimate": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "priceNgn": { "type": "number", "description": "Non-negative Nigerian Naira unit price" },
+        "featured": { "type": "boolean" },
+        "available": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "accentTone": { "type": "string", "enum": ["purple", "green", "yellow"] },
+        "image": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "category", "shortNote", "description", "tastingNotes", "unitLabel", "servingsEstimate", "priceNgn", "featured", "available", "sortOrder", "accentTone", "createdAt", "updatedAt"]
+    },
+    "EventPackage": {
+      "title": "EventPackage",
+      "description": "Structured mobile event bar tier (Essentials, Signature, Premium, Custom).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "enum": ["Essentials", "Signature", "Premium", "Custom"] },
+        "tagline": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "guestRange": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "serviceWindow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "priceBasis": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "startingPriceNgn": { "type": "number", "description": "Starting NGN rate or null for Custom quote" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "inclusions": { "type": "array", "description": "Up to 12 bullet inclusions" },
+        "bestFor": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "comparisonSpecs": { "type": "object" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "tagline", "guestRange", "serviceWindow", "priceBasis", "featured", "published", "inclusions", "bestFor", "comparisonSpecs", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "ServiceOffering": {
+      "title": "ServiceOffering",
+      "description": "Bar hospitality, cold-pressed juice station, mixer supply, or cold-chain logistics offering.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "subtitle": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "highlights": { "type": "array" },
+        "ctaLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "ctaHref": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "index", "title", "subtitle", "description", "highlights", "ctaLabel", "ctaHref", "published", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "GalleryEventItem": {
+      "title": "GalleryEventItem",
+      "description": "Event production gallery entry and case study filterable by event category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "eventType": { "type": "string", "enum": ["Weddings", "Birthdays", "Corporate", "Launches", "Private Parties"] },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "guestCountLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 800 },
+        "poursServed": { "type": "array" },
+        "outcomeMetric": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "accentTone": { "type": "string", "enum": ["purple", "green", "yellow"] },
+        "image": { "type": "string", "maxLength": 500 },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "title", "eventType", "location", "guestCountLabel", "summary", "poursServed", "outcomeMetric", "accentTone", "published", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "TestimonialItem": {
+      "title": "TestimonialItem",
+      "description": "Client review and event host feedback card.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quote": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "quote", "author", "role", "eventType", "location", "published", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Frequently asked question entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["Pricing", "Logistics", "Menu & Safety", "Bookings"] },
+        "question": { "type": "string", "minLength": 5, "maxLength": 240 },
+        "answer": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "category", "question", "answer", "published", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "PageContent": {
+      "title": "PageContent",
+      "description": "Editable storefront headlines and section copy managed via admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "homeHeroEyebrow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "homeHeroHeadline": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "homeHeroSubheadline": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "homeScorecardEyebrow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "homeScorecardHeadline": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "homeSignatureEyebrow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "homeSignatureHeadline": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "homeTestimonialsEyebrow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "homeTestimonialsHeadline": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "homeClosingEyebrow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "homeClosingHeadline": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "homeClosingBody": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "homeHeroEyebrow", "homeHeroHeadline", "homeHeroSubheadline", "homeScorecardEyebrow", "homeScorecardHeadline", "homeSignatureEyebrow", "homeSignatureHeadline", "homeTestimonialsEyebrow", "homeTestimonialsHeadline", "homeClosingEyebrow", "homeClosingHeadline", "homeClosingBody", "published", "updatedAt"]
+    },
+    "OrderLead": {
+      "title": "OrderLead",
+      "description": "Publicly submitted drink cart order handed off to WhatsApp and tracked by admin.",
+      "type": "object",
+      "properties": {
+        "refId": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^TEN10-O-[0-9]{6}-[0-9]{4}$" },
+        "status": { "type": "string", "enum": ["new", "contacted", "confirmed", "completed", "archived"] },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "deliveryArea": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "deliveryAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "preferredDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "preferredTime": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "items": { "type": "array", "description": "Bounded cart line items (1..50)" },
+        "totalUnits": { "type": "number" },
+        "estimatedSubtotalNgn": { "type": "number" },
+        "whatsappMessage": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refId", "status", "customerName", "customerPhone", "deliveryArea", "deliveryAddress", "preferredDate", "items", "totalUnits", "estimatedSubtotalNgn", "whatsappMessage", "createdAt", "updatedAt"]
+    },
+    "QuoteLead": {
+      "title": "QuoteLead",
+      "description": "Publicly submitted event quote request logged alongside WhatsApp summary.",
+      "type": "object",
+      "properties": {
+        "refId": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^TEN10-Q-[0-9]{6}-[0-9]{4}$" },
+        "status": { "type": "string", "enum": ["new", "contacted", "confirmed", "completed", "archived"] },
+        "packageSlug": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "packageLabel": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "serviceFocus": { "type": "string", "maxLength": 120 },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "guestCount": { "type": "number" },
+        "venueLocation": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "whatsappMessage": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refId", "status", "packageSlug", "packageLabel", "eventType", "eventDate", "guestCount", "venueLocation", "fullName", "phone", "whatsappMessage", "createdAt", "updatedAt"]
+    },
+    "BookingLead": {
+      "title": "BookingLead",
+      "description": "Publicly submitted event bar booking request logged alongside WhatsApp summary.",
+      "type": "object",
+      "properties": {
+        "refId": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^TEN10-B-[0-9]{6}-[0-9]{4}$" },
+        "status": { "type": "string", "enum": ["new", "contacted", "confirmed", "completed", "archived"] },
+        "packageSlug": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "packageLabel": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "serviceFocus": { "type": "string", "maxLength": 120 },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "startTime": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "guestCount": { "type": "number" },
+        "venueLocation": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "whatsappMessage": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refId", "status", "packageSlug", "packageLabel", "eventType", "eventDate", "startTime", "guestCount", "venueLocation", "fullName", "phone", "whatsappMessage", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin operator record stored by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log entry for admin mutations and lead updates.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "TestConnectionDoc": {
+      "title": "TestConnectionDoc",
+      "description": "Connectivity probe document at /test/connection.",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      }
+    }
+  },
+  "firestore": {
+    "/menu/{itemId}": { "schema": { "$ref": "#/entities/MenuItem" }, "description": "Drinks, juices, mixers, and liquids menu items." },
+    "/packages/{packageId}": { "schema": { "$ref": "#/entities/EventPackage" }, "description": "Event hospitality packages." },
+    "/services/{serviceId}": { "schema": { "$ref": "#/entities/ServiceOffering" }, "description": "Hospitality service offerings." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/GalleryEventItem" }, "description": "Gallery events and case studies." },
+    "/testimonials/{testimonialId}": { "schema": { "$ref": "#/entities/TestimonialItem" }, "description": "Host testimonials." },
+    "/faqs/{faqId}": { "schema": { "$ref": "#/entities/FaqItem" }, "description": "Frequently asked questions." },
+    "/pages/{pageId}": { "schema": { "$ref": "#/entities/PageContent" }, "description": "Editable storefront page copy (e.g., pages/home)." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/OrderLead" }, "description": "Customer drink orders submitted via /order." },
+    "/quotes/{quoteId}": { "schema": { "$ref": "#/entities/QuoteLead" }, "description": "Customer quote requests submitted via /quote." },
+    "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/BookingLead" }, "description": "Customer event bookings submitted via /book." },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Verified administrator allowlist keyed by Auth UID." },
+    "/activity_logs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Append-only admin audit logs." },
+    "/test/{docId}": { "schema": { "$ref": "#/entities/TestConnectionDoc" }, "description": "Read-only client connection health probe (/test/connection)." }
+  }
+}

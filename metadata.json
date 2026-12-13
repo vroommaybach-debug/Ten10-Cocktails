@@ -1,0 +1,6 @@
+{
+  "name": "10/10 Cocktails",
+  "description": "A perfect 10 at every event. Cocktails, fresh juices, mixers and bar service for weddings, birthdays, corporate events and private parties across Lagos and Nigeria.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
