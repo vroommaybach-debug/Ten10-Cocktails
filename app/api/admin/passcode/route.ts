@@ -3,6 +3,7 @@ import {
   hashPasscode,
   signAdminSessionToken,
   validatePasscodeInput,
+  verifyAdminSessionToken,
   verifyPasscodeHash,
   verifyPlainPasscodeConstantTime,
 } from '@/lib/admin/passcode';
@@ -10,63 +11,102 @@ import {
   readFirestorePasscodeSetting,
   verifyFirebaseAdminCaller,
   writeFirestorePasscodeSetting,
+  type VerifiedAdminResult,
 } from '@/lib/firebase/server-rest';
 
 const MAX_FAILED_ATTEMPTS = 6;
 const LOCKOUT_MS = 60_000;
+const MAX_ATTEMPT_KEYS = 500;
 const attemptStore = new Map<string, {count: number; lockedUntil: number}>();
+
+// Holds scrypt-hashed override if changed before Firebase Email & Password syncs to Firestore.
+let runtimePasscodeOverride: {
+  passcodeHash: string;
+  updatedAt: string;
+  updatedByEmail: string;
+} | null = null;
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getLockoutRemainingMs(uid: string): number {
-  const entry = attemptStore.get(uid);
+function getRateLimitKey(req: NextRequest, uid?: string): string {
+  if (uid) return `uid:${uid}`;
+  const fwd = req.headers.get('x-forwarded-for');
+  const firstIp = fwd ? fwd.split(',')[0].trim() : 'local';
+  return `ip:${firstIp || 'local'}`;
+}
+
+function getLockoutRemainingMs(key: string): number {
+  const entry = attemptStore.get(key);
   if (!entry) return 0;
   if (entry.lockedUntil > Date.now()) {
     return entry.lockedUntil - Date.now();
   }
   if (entry.lockedUntil > 0) {
-    attemptStore.delete(uid);
+    attemptStore.delete(key);
   }
   return 0;
 }
 
-function recordFailure(uid: string) {
-  const current = attemptStore.get(uid) ?? {count: 0, lockedUntil: 0};
+function recordFailure(key: string) {
+  if (attemptStore.size >= MAX_ATTEMPT_KEYS) {
+    attemptStore.clear();
+  }
+  const current = attemptStore.get(key) ?? {count: 0, lockedUntil: 0};
   const nextCount = current.count + 1;
   if (nextCount >= MAX_FAILED_ATTEMPTS) {
-    attemptStore.set(uid, {count: 0, lockedUntil: Date.now() + LOCKOUT_MS});
+    attemptStore.set(key, {count: 0, lockedUntil: Date.now() + LOCKOUT_MS});
   } else {
-    attemptStore.set(uid, {count: nextCount, lockedUntil: 0});
+    attemptStore.set(key, {count: nextCount, lockedUntil: 0});
   }
 }
 
-function clearFailures(uid: string) {
-  attemptStore.delete(uid);
+function clearFailures(key: string) {
+  attemptStore.delete(key);
 }
 
 function getConfiguredEnvPasscode(): string {
   return process.env.ADMIN_PASSCODE?.trim() || '';
 }
 
+async function resolveOptionalFirebaseAdmin(
+  req: NextRequest
+): Promise<VerifiedAdminResult | null> {
+  const authHeader = req.headers.get('authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  return verifyFirebaseAdminCaller(authHeader);
+}
+
 async function verifyAgainstActivePasscode(params: {
   candidate: string;
-  idToken: string;
-  config: Parameters<typeof readFirestorePasscodeSetting>[0]['config'];
+  caller: VerifiedAdminResult | null;
 }): Promise<{
   verified: boolean;
-  source: 'firestore' | 'env' | 'needs_setup';
+  source: 'firestore' | 'runtime' | 'env' | 'needs_setup';
 }> {
-  const stored = await readFirestorePasscodeSetting({
-    idToken: params.idToken,
-    config: params.config,
-  });
+  if (params.caller?.ok) {
+    const stored = await readFirestorePasscodeSetting({
+      idToken: params.caller.idToken,
+      config: params.caller.config,
+    });
+    if (stored.exists && stored.passcodeHash) {
+      return {
+        verified: verifyPasscodeHash(params.candidate, stored.passcodeHash),
+        source: 'firestore',
+      };
+    }
+  }
 
-  if (stored.exists && stored.passcodeHash) {
+  if (runtimePasscodeOverride) {
     return {
-      verified: verifyPasscodeHash(params.candidate, stored.passcodeHash),
-      source: 'firestore',
+      verified: verifyPasscodeHash(
+        params.candidate,
+        runtimePasscodeOverride.passcodeHash
+      ),
+      source: 'runtime',
     };
   }
 
@@ -82,33 +122,42 @@ async function verifyAgainstActivePasscode(params: {
 }
 
 export async function GET(req: NextRequest) {
-  const caller = await verifyFirebaseAdminCaller(
-    req.headers.get('authorization')
-  );
-  if (!caller.ok) {
-    return NextResponse.json({error: caller.error}, {status: caller.status});
-  }
-
   try {
-    const stored = await readFirestorePasscodeSetting({
-      idToken: caller.idToken,
-      config: caller.config,
-    });
-    const envPasscode = getConfiguredEnvPasscode();
+    const caller = await resolveOptionalFirebaseAdmin(req);
+    const firebaseConnected = Boolean(caller?.ok);
 
-    if (stored.exists && stored.passcodeHash) {
+    if (caller?.ok) {
+      const stored = await readFirestorePasscodeSetting({
+        idToken: caller.idToken,
+        config: caller.config,
+      });
+      if (stored.exists && stored.passcodeHash) {
+        return NextResponse.json({
+          configured: true,
+          source: 'firestore',
+          firebaseConnected: true,
+          updatedAt: stored.updatedAt ?? null,
+          updatedByEmail: stored.updatedByEmail ?? null,
+        });
+      }
+    }
+
+    if (runtimePasscodeOverride) {
       return NextResponse.json({
         configured: true,
-        source: 'firestore',
-        updatedAt: stored.updatedAt ?? null,
-        updatedByEmail: stored.updatedByEmail ?? null,
+        source: 'runtime',
+        firebaseConnected,
+        updatedAt: runtimePasscodeOverride.updatedAt,
+        updatedByEmail: runtimePasscodeOverride.updatedByEmail,
       });
     }
 
+    const envPasscode = getConfiguredEnvPasscode();
     if (envPasscode) {
       return NextResponse.json({
         configured: true,
         source: 'env',
+        firebaseConnected,
         updatedAt: null,
         updatedByEmail: null,
       });
@@ -117,6 +166,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       configured: false,
       source: 'needs_setup',
+      firebaseConnected,
       updatedAt: null,
       updatedByEmail: null,
     });
@@ -130,14 +180,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const caller = await verifyFirebaseAdminCaller(
-    req.headers.get('authorization')
-  );
-  if (!caller.ok) {
-    return NextResponse.json({error: caller.error}, {status: caller.status});
-  }
+  const caller = await resolveOptionalFirebaseAdmin(req);
+  const rateKey = getRateLimitKey(req, caller?.ok ? caller.uid : undefined);
 
-  const lockMs = getLockoutRemainingMs(caller.uid);
+  const lockMs = getLockoutRemainingMs(rateKey);
   if (lockMs > 0) {
     return NextResponse.json(
       {
@@ -154,18 +200,63 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({error: 'Invalid JSON request body.'}, {status: 400});
   }
 
+  const operatorUid = caller?.ok ? caller.uid : 'passcode-operator';
+  const operatorEmail = caller?.ok
+    ? caller.email
+    : 'operator@ten10cocktails.co.ng';
+
   try {
-    if (body.mode === 'setup') {
-      const stored = await readFirestorePasscodeSetting({
+    if (body.mode === 'sync_runtime') {
+      const adminSessionHeader = req.headers.get('x-admin-session')?.trim();
+      const validSession = adminSessionHeader
+        ? verifyAdminSessionToken(adminSessionHeader)
+        : null;
+
+      if (!validSession || !caller?.ok) {
+        return NextResponse.json(
+          {error: 'Valid admin session and verified Firebase session required.'},
+          {status: 401}
+        );
+      }
+
+      if (!runtimePasscodeOverride) {
+        return NextResponse.json({ok: true, synced: false});
+      }
+
+      await writeFirestorePasscodeSetting({
         idToken: caller.idToken,
         config: caller.config,
+        uid: caller.uid,
+        email: caller.email,
+        passcodeHash: runtimePasscodeOverride.passcodeHash,
+        action: 'update_passcode',
       });
+
+      return NextResponse.json({
+        ok: true,
+        synced: true,
+        source: 'firestore',
+        updatedAt: runtimePasscodeOverride.updatedAt,
+        updatedByEmail: caller.email,
+      });
+    }
+
+    if (body.mode === 'setup') {
       const envPasscode = getConfiguredEnvPasscode();
-      if ((stored.exists && stored.passcodeHash) || envPasscode) {
+      let firestoreHasHash = false;
+      if (caller?.ok) {
+        const stored = await readFirestorePasscodeSetting({
+          idToken: caller.idToken,
+          config: caller.config,
+        });
+        firestoreHasHash = Boolean(stored.exists && stored.passcodeHash);
+      }
+
+      if (firestoreHasHash || runtimePasscodeOverride || envPasscode) {
         return NextResponse.json(
           {
             error:
-              'An admin passcode is already active. Please unlock using your current passcode.',
+              'An admin passcode is already active. Unlock with your current passcode.',
           },
           {status: 409}
         );
@@ -180,18 +271,37 @@ export async function POST(req: NextRequest) {
       }
 
       const passcodeHash = hashPasscode(check.value);
-      await writeFirestorePasscodeSetting({
-        idToken: caller.idToken,
-        config: caller.config,
-        uid: caller.uid,
-        email: caller.email,
+      const nowIso = new Date().toISOString();
+      runtimePasscodeOverride = {
         passcodeHash,
-        action: 'setup_passcode',
-      });
+        updatedAt: nowIso,
+        updatedByEmail: operatorEmail,
+      };
 
-      const token = signAdminSessionToken({uid: caller.uid, email: caller.email});
-      clearFailures(caller.uid);
-      return NextResponse.json({ok: true, source: 'firestore', token});
+      let savedSource: 'firestore' | 'runtime' = 'runtime';
+      if (caller?.ok) {
+        await writeFirestorePasscodeSetting({
+          idToken: caller.idToken,
+          config: caller.config,
+          uid: caller.uid,
+          email: caller.email,
+          passcodeHash,
+          action: 'setup_passcode',
+        });
+        savedSource = 'firestore';
+      }
+
+      const token = signAdminSessionToken({
+        uid: operatorUid,
+        email: operatorEmail,
+      });
+      clearFailures(rateKey);
+      return NextResponse.json({
+        ok: true,
+        source: savedSource,
+        firebaseConnected: Boolean(caller?.ok),
+        token,
+      });
     }
 
     const candidate = typeof body.passcode === 'string' ? body.passcode : '';
@@ -202,11 +312,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const check = await verifyAgainstActivePasscode({
-      candidate,
-      idToken: caller.idToken,
-      config: caller.config,
-    });
+    const check = await verifyAgainstActivePasscode({candidate, caller});
 
     if (check.source === 'needs_setup') {
       return NextResponse.json(
@@ -220,7 +326,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!check.verified) {
-      recordFailure(caller.uid);
+      recordFailure(rateKey);
       await delay(350);
       return NextResponse.json(
         {error: 'Incorrect admin passcode. Please try again.'},
@@ -228,9 +334,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    clearFailures(caller.uid);
-    const token = signAdminSessionToken({uid: caller.uid, email: caller.email});
-    return NextResponse.json({ok: true, source: check.source, token});
+    clearFailures(rateKey);
+    const token = signAdminSessionToken({
+      uid: operatorUid,
+      email: operatorEmail,
+    });
+    return NextResponse.json({
+      ok: true,
+      source: check.source,
+      firebaseConnected: Boolean(caller?.ok),
+      token,
+    });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Unable to verify passcode.';
@@ -239,14 +353,21 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const caller = await verifyFirebaseAdminCaller(
-    req.headers.get('authorization')
-  );
-  if (!caller.ok) {
-    return NextResponse.json({error: caller.error}, {status: caller.status});
+  const caller = await resolveOptionalFirebaseAdmin(req);
+  const adminSessionHeader = req.headers.get('x-admin-session')?.trim();
+  const validSession = adminSessionHeader
+    ? verifyAdminSessionToken(adminSessionHeader)
+    : null;
+
+  if (!validSession && !caller?.ok) {
+    return NextResponse.json(
+      {error: 'Unlock the admin console before changing the passcode.'},
+      {status: 401}
+    );
   }
 
-  const lockMs = getLockoutRemainingMs(caller.uid);
+  const rateKey = getRateLimitKey(req, caller?.ok ? caller.uid : undefined);
+  const lockMs = getLockoutRemainingMs(rateKey);
   if (lockMs > 0) {
     return NextResponse.json(
       {
@@ -277,12 +398,11 @@ export async function PUT(req: NextRequest) {
   try {
     const check = await verifyAgainstActivePasscode({
       candidate: currentPasscode,
-      idToken: caller.idToken,
-      config: caller.config,
+      caller,
     });
 
     if (check.source !== 'needs_setup' && !check.verified) {
-      recordFailure(caller.uid);
+      recordFailure(rateKey);
       await delay(350);
       return NextResponse.json(
         {error: 'Current passcode is incorrect.'},
@@ -298,22 +418,44 @@ export async function PUT(req: NextRequest) {
     }
 
     const passcodeHash = hashPasscode(newCheck.value);
-    await writeFirestorePasscodeSetting({
-      idToken: caller.idToken,
-      config: caller.config,
-      uid: caller.uid,
-      email: caller.email,
-      passcodeHash,
-      action: check.source === 'needs_setup' ? 'setup_passcode' : 'update_passcode',
-    });
+    const operatorUid = caller?.ok ? caller.uid : validSession?.uid || 'passcode-operator';
+    const operatorEmail = caller?.ok
+      ? caller.email
+      : validSession?.email || 'operator@ten10cocktails.co.ng';
+    const nowIso = new Date().toISOString();
 
-    clearFailures(caller.uid);
-    const token = signAdminSessionToken({uid: caller.uid, email: caller.email});
+    runtimePasscodeOverride = {
+      passcodeHash,
+      updatedAt: nowIso,
+      updatedByEmail: operatorEmail,
+    };
+
+    let savedSource: 'firestore' | 'runtime' = 'runtime';
+    if (caller?.ok) {
+      await writeFirestorePasscodeSetting({
+        idToken: caller.idToken,
+        config: caller.config,
+        uid: caller.uid,
+        email: caller.email,
+        passcodeHash,
+        action:
+          check.source === 'needs_setup' ? 'setup_passcode' : 'update_passcode',
+      });
+      savedSource = 'firestore';
+    }
+
+    clearFailures(rateKey);
+    const token = signAdminSessionToken({
+      uid: operatorUid,
+      email: operatorEmail,
+    });
     return NextResponse.json({
       ok: true,
-      source: 'firestore',
+      source: savedSource,
+      persistedToFirestore: savedSource === 'firestore',
       token,
-      updatedByEmail: caller.email,
+      updatedAt: nowIso,
+      updatedByEmail: operatorEmail,
     });
   } catch (error) {
     const message =

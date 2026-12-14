@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -14,7 +15,10 @@ import {
   BOOTSTRAP_ADMIN_EMAIL,
   db,
   logOutFirebase,
-  signInWithGoogle,
+  registerWithEmailPassword,
+  sendCurrentUserEmailVerification,
+  sendPasswordResetForEmail,
+  signInWithEmailPassword,
   testConnection,
 } from '@/lib/firebase/client';
 import {handleFirestoreError, OperationType} from '@/lib/firebase/errors';
@@ -25,7 +29,11 @@ interface FirebaseContextValue {
   isAdmin: boolean;
   adminChecked: boolean;
   connectionOk: boolean | null;
-  signInWithGoogle: typeof signInWithGoogle;
+  signInWithEmailPassword: typeof signInWithEmailPassword;
+  registerWithEmailPassword: typeof registerWithEmailPassword;
+  sendVerificationEmail: typeof sendCurrentUserEmailVerification;
+  sendPasswordReset: typeof sendPasswordResetForEmail;
+  refreshAdminStatus: () => Promise<boolean>;
   signOut: typeof logOutFirebase;
 }
 
@@ -35,9 +43,28 @@ const FirebaseContext = createContext<FirebaseContextValue>({
   isAdmin: false,
   adminChecked: false,
   connectionOk: null,
-  signInWithGoogle,
+  signInWithEmailPassword,
+  registerWithEmailPassword,
+  sendVerificationEmail: sendCurrentUserEmailVerification,
+  sendPasswordReset: sendPasswordResetForEmail,
+  refreshAdminStatus: async () => false,
   signOut: logOutFirebase,
 });
+
+async function evaluateUserAdminStatus(nextUser: User | null): Promise<boolean> {
+  if (!nextUser) return false;
+  const normalizedEmail = nextUser.email?.toLowerCase() ?? '';
+  if (nextUser.emailVerified && normalizedEmail === BOOTSTRAP_ADMIN_EMAIL) {
+    return true;
+  }
+  const adminPath = `admins/${nextUser.uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'admins', nextUser.uid));
+    return Boolean(nextUser.emailVerified && snap.exists());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, adminPath);
+  }
+}
 
 export function FirebaseProvider({children}: {children: ReactNode}) {
   const [user, setUser] = useState<User | null>(null);
@@ -45,6 +72,23 @@ export function FirebaseProvider({children}: {children: ReactNode}) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
   const [connectionOk, setConnectionOk] = useState<boolean | null>(null);
+
+  const refreshAdminStatus = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) {
+      setIsAdmin(false);
+      setAdminChecked(true);
+      return false;
+    }
+    await current.reload();
+    await current.getIdToken(true);
+    const updatedUser = auth.currentUser;
+    setUser(updatedUser);
+    const ok = await evaluateUserAdminStatus(updatedUser);
+    setIsAdmin(ok);
+    setAdminChecked(true);
+    return ok;
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -64,25 +108,17 @@ export function FirebaseProvider({children}: {children: ReactNode}) {
         return;
       }
 
-      const normalizedEmail = nextUser.email?.toLowerCase() ?? '';
-      if (
-        nextUser.emailVerified &&
-        normalizedEmail === BOOTSTRAP_ADMIN_EMAIL
-      ) {
-        setIsAdmin(true);
-        setAdminChecked(true);
-        return;
-      }
-
-      const adminPath = `admins/${nextUser.uid}`;
       try {
-        const snap = await getDoc(doc(db, 'admins', nextUser.uid));
+        const ok = await evaluateUserAdminStatus(nextUser);
         if (active) {
-          setIsAdmin(nextUser.emailVerified && snap.exists());
+          setIsAdmin(ok);
           setAdminChecked(true);
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.GET, adminPath);
+      } catch {
+        if (active) {
+          setIsAdmin(false);
+          setAdminChecked(true);
+        }
       }
     });
 
@@ -100,7 +136,11 @@ export function FirebaseProvider({children}: {children: ReactNode}) {
         isAdmin,
         adminChecked,
         connectionOk,
-        signInWithGoogle,
+        signInWithEmailPassword,
+        registerWithEmailPassword,
+        sendVerificationEmail: sendCurrentUserEmailVerification,
+        sendPasswordReset: sendPasswordResetForEmail,
+        refreshAdminStatus,
         signOut: logOutFirebase,
       }}
     >

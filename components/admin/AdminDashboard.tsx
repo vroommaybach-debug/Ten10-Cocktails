@@ -20,6 +20,9 @@ import {
   Sparkles,
   Utensils,
 } from 'lucide-react';
+import {GALLERY_EVENTS} from '@/lib/events';
+import {MENU_ITEMS} from '@/lib/menu';
+import {EVENT_PACKAGES} from '@/lib/packages';
 import {
   fetchActivityLogs,
   fetchAdminCounts,
@@ -39,6 +42,7 @@ import {
   AdminSecurityPanel,
   type PasscodeStatusMeta,
 } from './AdminSecurityPanel';
+import {FirebaseEmailConnectCard} from './FirebaseEmailConnectCard';
 
 type AdminTab =
   | 'overview'
@@ -61,14 +65,16 @@ const TABS: Array<{id: AdminTab; label: string; icon: typeof LayoutDashboard}> =
 
 export function AdminDashboard({
   user,
-  actor,
+  isAdmin,
+  sessionToken,
   passcodeMeta,
   onPasscodeUpdated,
   onLockConsole,
   onSignOut,
 }: {
-  user: User;
-  actor: AdminActor;
+  user: User | null;
+  isAdmin: boolean;
+  sessionToken: string;
   passcodeMeta: PasscodeStatusMeta | null;
   onPasscodeUpdated: (nextToken: string, meta: PasscodeStatusMeta) => void;
   onLockConsole: () => void;
@@ -77,26 +83,39 @@ export function AdminDashboard({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [counts, setCounts] = useState<AdminCounts | null>(null);
   const [logs, setLogs] = useState<ActivityLogEntry[]>([]);
-  const [loadingOverview, setLoadingOverview] = useState(true);
+  const [overviewRefreshing, setOverviewRefreshing] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
   const [reloadTick, setReloadTick] = useState(0);
 
+  const actor: AdminActor = {
+    uid: user?.uid || 'passcode-operator',
+    email: user?.email || 'operator@ten10cocktails.co.ng',
+  };
+
+  const firebaseConnected = Boolean(user && isAdmin);
+  const loadingOverview = Boolean(
+    firebaseConnected && ((counts === null && !overviewError) || overviewRefreshing)
+  );
+
   const loadOverview = useCallback(() => {
-    setLoadingOverview(true);
+    if (!user || !isAdmin) return;
+    setOverviewRefreshing(true);
     setOverviewError(null);
     setReloadTick((t) => t + 1);
-  }, []);
+  }, [user, isAdmin]);
 
   useEffect(() => {
+    if (!user || !isAdmin) return;
     let active = true;
     Promise.all([fetchAdminCounts(), fetchActivityLogs()])
       .then(([nextCounts, nextLogs]) => {
         if (!active) return;
         setCounts(nextCounts);
         setLogs(nextLogs);
+        setOverviewError(null);
       })
       .catch((err) => {
         if (!active) return;
@@ -105,14 +124,15 @@ export function AdminDashboard({
         );
       })
       .finally(() => {
-        if (active) setLoadingOverview(false);
+        if (active) setOverviewRefreshing(false);
       });
     return () => {
       active = false;
     };
-  }, [reloadTick]);
+  }, [user, isAdmin, reloadTick]);
 
   const handleSeedCatalog = async (force = false) => {
+    if (!firebaseConnected) return;
     setSeeding(true);
     setSeedMessage(null);
     setOverviewError(null);
@@ -124,14 +144,14 @@ export function AdminDashboard({
       });
       if (res.skipped) {
         setSeedMessage(
-          'Catalog is already seeded in Firestore. Use Re-sync Catalog if you want to restore default items.'
+          'Catalog is already seeded in Firestore. Use Re-sync Defaults if you want to restore default items.'
         );
       } else {
         setSeedMessage(
           `Seeded ${res.counts.menu} menu items, ${res.counts.packages} packages, ${res.counts.events} events, and ${res.counts.faqs} FAQs into Firestore.`
         );
       }
-      await loadOverview();
+      loadOverview();
     } catch (err) {
       setOverviewError(
         err instanceof Error ? err.message : 'Catalog seed failed.'
@@ -140,6 +160,23 @@ export function AdminDashboard({
       setSeeding(false);
     }
   };
+
+  const renderConnectRequiredCard = (sectionName: string) => (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-yellow/30 bg-purple-soft/20 p-5 sm:p-6">
+        <h2 className="font-display text-lg font-bold text-cream">
+          Connect Firebase Email &amp; Password to Manage {sectionName}
+        </h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted">
+          You unlocked the console via your admin passcode. Because Cloud Firestore
+          security rules require a verified Firebase operator session, sign in with
+          your Email &amp; Password credentials below to read or edit live{' '}
+          {sectionName.toLowerCase()}.
+        </p>
+      </div>
+      <FirebaseEmailConnectCard onConnected={loadOverview} />
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-ink text-cream">
@@ -158,7 +195,11 @@ export function AdminDashboard({
               <p className="font-display text-base font-extrabold text-cream">
                 {SITE_CONFIG.name} · Admin
               </p>
-              <p className="text-xs text-muted">{actor.email}</p>
+              <p className="text-xs text-muted">
+                {firebaseConnected
+                  ? actor.email
+                  : 'Passcode Unlocked · Local Mode'}
+              </p>
             </div>
           </div>
 
@@ -180,14 +221,16 @@ export function AdminDashboard({
               <span>Lock</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => void onSignOut()}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-cream/15 px-3 text-xs font-semibold text-muted hover:text-cream cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
+            {user && (
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-cream/15 px-3 text-xs font-semibold text-muted hover:text-cream cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -225,7 +268,11 @@ export function AdminDashboard({
       </header>
 
       {/* Main Content Workspace */}
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+        {!firebaseConnected && activeTab !== 'security' && (
+          <FirebaseEmailConnectCard compact onConnected={loadOverview} />
+        )}
+
         {activeTab === 'overview' && (
           <div className="space-y-8">
             <div className="flex flex-col gap-4 rounded-2xl border border-cream/12 bg-purple-soft/20 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -239,26 +286,28 @@ export function AdminDashboard({
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => void handleSeedCatalog(false)}
-                  disabled={seeding}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-yellow px-4 text-xs font-semibold text-ink hover:bg-[#ffe066] cursor-pointer disabled:opacity-50"
-                >
-                  <Database className="h-4 w-4" aria-hidden="true" />
-                  <span>{seeding ? 'Seeding...' : 'Seed Initial Catalog'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSeedCatalog(true)}
-                  disabled={seeding}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-cream/20 px-4 text-xs font-semibold text-cream hover:border-yellow/50 cursor-pointer disabled:opacity-50"
-                >
-                  <Sparkles className="h-4 w-4 text-yellow" aria-hidden="true" />
-                  <span>Re-sync Defaults</span>
-                </button>
-              </div>
+              {firebaseConnected && (
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleSeedCatalog(false)}
+                    disabled={seeding}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-yellow px-4 text-xs font-semibold text-ink hover:bg-[#ffe066] cursor-pointer disabled:opacity-50"
+                  >
+                    <Database className="h-4 w-4" aria-hidden="true" />
+                    <span>{seeding ? 'Seeding...' : 'Seed Initial Catalog'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSeedCatalog(true)}
+                    disabled={seeding}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-cream/20 px-4 text-xs font-semibold text-cream hover:border-yellow/50 cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkles className="h-4 w-4 text-yellow" aria-hidden="true" />
+                    <span>Re-sync Defaults</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {overviewError && (
@@ -283,26 +332,40 @@ export function AdminDashboard({
             {/* KPI Cards */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
               {[
-                {label: 'Orders', value: counts?.orders, tab: 'leads' as const},
-                {label: 'Quotes', value: counts?.quotes, tab: 'leads' as const},
+                {
+                  label: 'Orders',
+                  value: firebaseConnected ? counts?.orders : 'Sync',
+                  tab: 'leads' as const,
+                },
+                {
+                  label: 'Quotes',
+                  value: firebaseConnected ? counts?.quotes : 'Sync',
+                  tab: 'leads' as const,
+                },
                 {
                   label: 'Bookings',
-                  value: counts?.bookings,
+                  value: firebaseConnected ? counts?.bookings : 'Sync',
                   tab: 'leads' as const,
                 },
                 {
                   label: 'Menu Items',
-                  value: counts?.menu,
+                  value: firebaseConnected
+                    ? counts?.menu
+                    : MENU_ITEMS.length,
                   tab: 'menu' as const,
                 },
                 {
                   label: 'Packages',
-                  value: counts?.packages,
+                  value: firebaseConnected
+                    ? counts?.packages
+                    : EVENT_PACKAGES.length,
                   tab: 'packages' as const,
                 },
                 {
                   label: 'Events',
-                  value: counts?.events,
+                  value: firebaseConnected
+                    ? counts?.events
+                    : GALLERY_EVENTS.length,
                   tab: 'events' as const,
                 },
               ].map((stat) => (
@@ -331,7 +394,13 @@ export function AdminDashboard({
                 </h2>
               </div>
 
-              {loadingOverview ? (
+              {!firebaseConnected ? (
+                <p className="mt-4 text-sm text-muted">
+                  Connect Firebase Email &amp; Password above to stream live
+                  Firestore leads, catalog edits, and audit logs. You can update the
+                  admin passcode immediately under Security &amp; Passcode.
+                </p>
+              ) : loadingOverview ? (
                 <p className="mt-4 text-sm text-muted">Loading audit feed...</p>
               ) : logs.length === 0 ? (
                 <p className="mt-4 text-sm text-muted">
@@ -368,42 +437,50 @@ export function AdminDashboard({
           </div>
         )}
 
-        {activeTab === 'leads' && (
-          <AdminLeadsPanel actor={actor} onChanged={() => void loadOverview()} />
-        )}
+        {activeTab === 'leads' &&
+          (firebaseConnected ? (
+            <AdminLeadsPanel actor={actor} onChanged={loadOverview} />
+          ) : (
+            renderConnectRequiredCard('Orders, Quotes & Bookings')
+          ))}
 
-        {activeTab === 'menu' && (
-          <AdminMenuPanel actor={actor} onChanged={() => void loadOverview()} />
-        )}
+        {activeTab === 'menu' &&
+          (firebaseConnected ? (
+            <AdminMenuPanel actor={actor} onChanged={loadOverview} />
+          ) : (
+            renderConnectRequiredCard('Menu Items')
+          ))}
 
-        {activeTab === 'packages' && (
-          <AdminPackagesPanel
-            actor={actor}
-            onChanged={() => void loadOverview()}
-          />
-        )}
+        {activeTab === 'packages' &&
+          (firebaseConnected ? (
+            <AdminPackagesPanel actor={actor} onChanged={loadOverview} />
+          ) : (
+            renderConnectRequiredCard('Event Packages')
+          ))}
 
-        {activeTab === 'events' && (
-          <AdminEventsFaqsPanel
-            actor={actor}
-            onChanged={() => void loadOverview()}
-          />
-        )}
+        {activeTab === 'events' &&
+          (firebaseConnected ? (
+            <AdminEventsFaqsPanel actor={actor} onChanged={loadOverview} />
+          ) : (
+            renderConnectRequiredCard('Events & FAQs')
+          ))}
 
-        {activeTab === 'copy' && (
-          <AdminHomeCopyPanel
-            actor={actor}
-            onChanged={() => void loadOverview()}
-          />
-        )}
+        {activeTab === 'copy' &&
+          (firebaseConnected ? (
+            <AdminHomeCopyPanel actor={actor} onChanged={loadOverview} />
+          ) : (
+            renderConnectRequiredCard('Home Copy')
+          ))}
 
         {activeTab === 'security' && (
           <AdminSecurityPanel
             user={user}
+            isAdmin={isAdmin}
             actor={actor}
+            sessionToken={sessionToken}
             passcodeMeta={passcodeMeta}
             onPasscodeUpdated={onPasscodeUpdated}
-            onChanged={() => void loadOverview()}
+            onChanged={loadOverview}
           />
         )}
       </div>

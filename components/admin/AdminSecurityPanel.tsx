@@ -19,23 +19,29 @@ import {
   type AdminAllowlistEntry,
 } from '@/lib/firebase/admin-ops';
 import {BOOTSTRAP_ADMIN_EMAIL} from '@/lib/firebase/client';
+import {FirebaseEmailConnectCard} from './FirebaseEmailConnectCard';
 
 export interface PasscodeStatusMeta {
   configured: boolean;
-  source: 'firestore' | 'env' | 'needs_setup';
+  source: 'firestore' | 'runtime' | 'env' | 'needs_setup';
+  firebaseConnected?: boolean;
   updatedAt: string | null;
   updatedByEmail: string | null;
 }
 
 export function AdminSecurityPanel({
   user,
+  isAdmin,
   actor,
+  sessionToken,
   passcodeMeta,
   onPasscodeUpdated,
   onChanged,
 }: {
-  user: User;
+  user: User | null;
+  isAdmin: boolean;
   actor: AdminActor;
+  sessionToken: string;
   passcodeMeta: PasscodeStatusMeta | null;
   onPasscodeUpdated: (nextToken: string, meta: PasscodeStatusMeta) => void;
   onChanged?: () => void;
@@ -52,23 +58,24 @@ export function AdminSecurityPanel({
 
   // Team allowlist state
   const [admins, setAdmins] = useState<AdminAllowlistEntry[]>([]);
-  const [loadingAdmins, setLoadingAdmins] = useState(true);
+  const [loadingAdmins, setLoadingAdmins] = useState(false);
   const [newUid, setNewUid] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [teamError, setTeamError] = useState<string | null>(null);
   const [teamSuccess, setTeamSuccess] = useState<string | null>(null);
   const [addingAdmin, setAddingAdmin] = useState(false);
-
   const [reloadTick, setReloadTick] = useState(0);
 
   const loadAdmins = useCallback(() => {
+    if (!user || !isAdmin) return;
     setLoadingAdmins(true);
     setTeamError(null);
     setReloadTick((t) => t + 1);
-  }, []);
+  }, [user, isAdmin]);
 
   useEffect(() => {
+    if (!user || !isAdmin) return;
     let active = true;
     fetchAdminAllowlist()
       .then((list) => {
@@ -87,7 +94,7 @@ export function AdminSecurityPanel({
     return () => {
       active = false;
     };
-  }, [reloadTick]);
+  }, [user, isAdmin, reloadTick]);
 
   const handlePasscodeChange = async (e: FormEvent) => {
     e.preventDefault();
@@ -105,13 +112,18 @@ export function AdminSecurityPanel({
 
     setUpdatingPasscode(true);
     try {
-      const idToken = await user.getIdToken(true);
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Admin-Session': sessionToken,
+      };
+      if (user && isAdmin) {
+        const idToken = await user.getIdToken(true);
+        headers.Authorization = `Bearer ${idToken}`;
+      }
+
       const res = await fetch('/api/admin/passcode', {
         method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           currentPasscode,
           newPasscode,
@@ -121,7 +133,10 @@ export function AdminSecurityPanel({
       const data = (await res.json()) as {
         ok?: boolean;
         token?: string;
+        source?: 'firestore' | 'runtime';
+        persistedToFirestore?: boolean;
         error?: string;
+        updatedAt?: string;
         updatedByEmail?: string;
       };
 
@@ -134,12 +149,15 @@ export function AdminSecurityPanel({
       setNewPasscode('');
       setConfirmPasscode('');
       setPasscodeSuccess(
-        'Admin passcode updated and encrypted in Firestore. Your new passcode is active immediately.'
+        data.persistedToFirestore
+          ? 'Admin passcode updated and encrypted in Cloud Firestore. Your new passcode is active immediately.'
+          : 'Admin passcode updated for this active session. Connect Firebase Email & Password on the right to persist it to Cloud Firestore across server restarts.'
       );
       onPasscodeUpdated(data.token, {
         configured: true,
-        source: 'firestore',
-        updatedAt: new Date().toISOString(),
+        source: data.source || 'runtime',
+        firebaseConnected: Boolean(data.persistedToFirestore),
+        updatedAt: data.updatedAt || new Date().toISOString(),
         updatedByEmail: data.updatedByEmail || actor.email,
       });
       onChanged?.();
@@ -152,6 +170,7 @@ export function AdminSecurityPanel({
 
   const handleAddAdmin = async (e: FormEvent) => {
     e.preventDefault();
+    if (!user || !isAdmin) return;
     setTeamError(null);
     setTeamSuccess(null);
 
@@ -176,7 +195,7 @@ export function AdminSecurityPanel({
       setNewEmail('');
       setNewName('');
       setTeamSuccess('Added admin operator to allowlist.');
-      await loadAdmins();
+      loadAdmins();
       onChanged?.();
     } catch (err) {
       setTeamError(
@@ -188,7 +207,10 @@ export function AdminSecurityPanel({
   };
 
   const handleRemoveAdmin = async (entry: AdminAllowlistEntry) => {
-    if (entry.uid === actor.uid || entry.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
+    if (
+      entry.uid === actor.uid ||
+      entry.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL
+    ) {
       return;
     }
     setTeamError(null);
@@ -199,7 +221,7 @@ export function AdminSecurityPanel({
         actor,
       });
       setTeamSuccess(`Removed ${entry.email} from admin allowlist.`);
-      await loadAdmins();
+      loadAdmins();
     } catch (err) {
       setTeamError(
         err instanceof Error ? err.message : 'Failed to remove admin.'
@@ -219,8 +241,10 @@ export function AdminSecurityPanel({
             </h3>
             <p className="mt-1 text-xs text-muted">
               {passcodeMeta?.source === 'firestore'
-                ? `Active: Custom saved passcode${passcodeMeta.updatedByEmail ? ` (updated by ${passcodeMeta.updatedByEmail})` : ''}.`
-                : 'Active: Default environment passcode configured on server.'}
+                ? `Active: Cloud-saved custom passcode${passcodeMeta.updatedByEmail ? ` (updated by ${passcodeMeta.updatedByEmail})` : ''}.`
+                : passcodeMeta?.source === 'runtime'
+                  ? 'Active: Updated session passcode (connect Firebase to save to cloud).'
+                  : 'Active: Default environment passcode configured on server.'}
             </p>
           </div>
           <span className="rounded-md border border-green/40 bg-green/15 px-2.5 py-1 text-xs font-semibold text-green">
@@ -346,139 +370,145 @@ export function AdminSecurityPanel({
         </form>
       </section>
 
-      {/* Admin Allowlist Team */}
-      <section className="space-y-5 rounded-2xl border border-cream/12 bg-ink/80 p-5 sm:p-6 lg:col-span-6">
-        <div className="border-b border-cream/10 pb-4">
-          <h3 className="flex items-center gap-2 font-display text-lg font-bold text-cream">
-            <ShieldCheck className="h-5 w-5 text-green" aria-hidden="true" />
-            <span>Authorized Google Operators</span>
-          </h3>
-          <p className="mt-1 text-xs text-muted">
-            Primary bootstrap admin ({BOOTSTRAP_ADMIN_EMAIL}) is always permitted.
-            Add teammates by their Firebase UID below.
-          </p>
-        </div>
+      {/* Firebase Email & Password Sync + Allowlist */}
+      <div className="space-y-6 lg:col-span-6">
+        <FirebaseEmailConnectCard onConnected={onChanged} />
 
-        {teamError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-500/40 bg-red-950/40 p-3.5 text-sm text-red-200"
-          >
-            {teamError}
-          </div>
-        )}
-
-        {teamSuccess && (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-xl border border-green/40 bg-green-deep/30 p-3.5 text-sm text-green"
-          >
-            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{teamSuccess}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleAddAdmin} className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="adm-uid" className="block text-xs text-muted">
-              Firebase Auth UID *
-            </label>
-            <input
-              id="adm-uid"
-              required
-              value={newUid}
-              onChange={(e) => setNewUid(e.target.value)}
-              placeholder="e.g. X7kP..."
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-cream/15 bg-purple-soft/30 px-3 text-sm text-cream"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="adm-email" className="block text-xs text-muted">
-              Google Email *
-            </label>
-            <input
-              id="adm-email"
-              type="email"
-              required
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="teammate@gmail.com"
-              className="mt-1 min-h-[40px] w-full rounded-lg border border-cream/15 bg-purple-soft/30 px-3 text-sm text-cream"
-            />
-          </div>
-
-          <div className="sm:col-span-2 flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <label htmlFor="adm-name" className="block text-xs text-muted">
-                Display Name (optional)
-              </label>
-              <input
-                id="adm-name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Operations Lead"
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-cream/15 bg-purple-soft/30 px-3 text-sm text-cream"
-              />
+        {user && isAdmin && (
+          <section className="space-y-5 rounded-2xl border border-cream/12 bg-ink/80 p-5 sm:p-6">
+            <div className="border-b border-cream/10 pb-4">
+              <h3 className="flex items-center gap-2 font-display text-lg font-bold text-cream">
+                <ShieldCheck className="h-5 w-5 text-green" aria-hidden="true" />
+                <span>Authorized Firebase Operators</span>
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                Primary operator ({BOOTSTRAP_ADMIN_EMAIL}) is always permitted.
+                Add teammates by their Firebase UID below.
+              </p>
             </div>
 
-            <button
-              type="submit"
-              disabled={addingAdmin}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-yellow/60 bg-yellow/15 px-4 text-xs font-semibold text-yellow hover:bg-yellow/25 cursor-pointer disabled:opacity-50"
-            >
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{addingAdmin ? 'Adding...' : 'Grant Access'}</span>
-            </button>
-          </div>
-        </form>
+            {teamError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/40 bg-red-950/40 p-3.5 text-sm text-red-200"
+              >
+                {teamError}
+              </div>
+            )}
 
-        <div className="space-y-2 border-t border-cream/10 pt-4">
-          <p className="text-xs font-semibold text-muted">
-            Current Allowlisted Operators
-          </p>
-          {loadingAdmins ? (
-            <p className="text-xs text-muted">Loading team allowlist...</p>
-          ) : admins.length === 0 ? (
-            <p className="text-xs text-muted">
-              Only the primary admin account currently has access.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {admins.map((entry) => {
-                const isProtected =
-                  entry.uid === actor.uid ||
-                  entry.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
-                return (
-                  <li
-                    key={entry.uid}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-cream/10 bg-purple-soft/20 px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-cream">
-                        {entry.displayName || entry.email}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-muted">
-                        {entry.email} · {entry.uid}
-                      </p>
-                    </div>
-                    {!isProtected && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveAdmin(entry)}
-                        aria-label={`Revoke admin access for ${entry.email}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cream/15 text-muted hover:text-red-300 cursor-pointer"
+            {teamSuccess && (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-green/40 bg-green-deep/30 p-3.5 text-sm text-green"
+              >
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{teamSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleAddAdmin} className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="adm-uid" className="block text-xs text-muted">
+                  Firebase Auth UID *
+                </label>
+                <input
+                  id="adm-uid"
+                  required
+                  value={newUid}
+                  onChange={(e) => setNewUid(e.target.value)}
+                  placeholder="e.g. X7kP..."
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-cream/15 bg-purple-soft/30 px-3 text-sm text-cream"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="adm-email" className="block text-xs text-muted">
+                  Operator Email *
+                </label>
+                <input
+                  id="adm-email"
+                  type="email"
+                  required
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="teammate@ten10cocktails.co.ng"
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-cream/15 bg-purple-soft/30 px-3 text-sm text-cream"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label htmlFor="adm-name" className="block text-xs text-muted">
+                    Display Name (optional)
+                  </label>
+                  <input
+                    id="adm-name"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Operations Lead"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-cream/15 bg-purple-soft/30 px-3 text-sm text-cream"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={addingAdmin}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-yellow/60 bg-yellow/15 px-4 text-xs font-semibold text-yellow hover:bg-yellow/25 cursor-pointer disabled:opacity-50"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{addingAdmin ? 'Adding...' : 'Grant Access'}</span>
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2 border-t border-cream/10 pt-4">
+              <p className="text-xs font-semibold text-muted">
+                Current Allowlisted Operators
+              </p>
+              {loadingAdmins ? (
+                <p className="text-xs text-muted">Loading team allowlist...</p>
+              ) : admins.length === 0 ? (
+                <p className="text-xs text-muted">
+                  Only the primary admin account currently has access.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {admins.map((entry) => {
+                    const isProtected =
+                      entry.uid === actor.uid ||
+                      entry.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
+                    return (
+                      <li
+                        key={entry.uid}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-cream/10 bg-purple-soft/20 px-3.5 py-2.5"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </section>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-cream">
+                            {entry.displayName || entry.email}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-muted">
+                            {entry.email} · {entry.uid}
+                          </p>
+                        </div>
+                        {!isProtected && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveAdmin(entry)}
+                            aria-label={`Revoke admin access for ${entry.email}`}
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cream/15 text-muted hover:text-red-300 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
