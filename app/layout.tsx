@@ -64,6 +64,10 @@ export default function RootLayout({children}: {children: React.ReactNode}) {
       lang="en"
       className={`${bricolage.variable} ${instrumentSans.variable} ${instrumentSerif.variable}`}
     >
+      <head>
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/extension-guard.js" />
+      </head>
       <body
         className="flex min-h-screen flex-col bg-ink font-sans text-cream antialiased selection:bg-yellow selection:text-ink"
         suppressHydrationWarning

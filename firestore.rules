@@ -382,6 +382,17 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAdminSetting(data, settingId) {
+      return settingId == 'passcode'
+        && data.keys().hasAll(['passcodeHash', 'updatedByUid', 'updatedByEmail', 'updatedAt'])
+        && data.keys().hasOnly(['passcodeHash', 'updatedByUid', 'updatedByEmail', 'updatedAt'])
+        && isNonEmptyString(data.passcodeHash, 32, 300)
+        && data.passcodeHash.matches('^scrypt\\$[a-f0-9]+\\$[a-f0-9]+$')
+        && data.updatedByUid == request.auth.uid
+        && isNonEmptyString(data.updatedByEmail, 3, 160)
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Public Catalog & Storefront Copy Collections (Non-PII)
     // Queries use where('available', '==', true) on menu and where('published', '==', true) elsewhere
@@ -566,6 +577,14 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /admin_settings/{settingId} {
+      allow get: if isAdmin() && settingId == 'passcode';
+      allow list, delete: if false;
+      allow create, update: if isAdmin()
+        && isValidAdminSetting(incoming(), settingId)
+        && incoming().updatedAt == request.time;
     }
 
     match /activity_logs/{logId} {

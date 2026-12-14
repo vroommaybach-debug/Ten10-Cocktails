@@ -47,6 +47,11 @@ test('Dirty Dozen safeguards are enforced in rules source and payload sanitizers
   // Audit logs immutable
   assert.match(activeRules, /match \/activity_logs\/\{logId\}[\s\S]*allow update, delete: if false;/);
 
+  // Admin passcode settings protected against public access, list, and delete
+  assert.match(activeRules, /match \/admin_settings\/\{settingId\}[\s\S]*allow get: if isAdmin\(\) && settingId == 'passcode';/);
+  assert.match(activeRules, /match \/admin_settings\/\{settingId\}[\s\S]*allow list, delete: if false;/);
+  assert.ok(activeRules.includes('function isValidAdminSetting(data, settingId)'));
+
   // Dirty Dozen payload truncation & status forcing
   const orderPayload = sanitizeOrderDocumentPayload({
     refId: 'TEN10-O-261213-1234',

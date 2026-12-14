@@ -235,6 +235,18 @@
       },
       "required": ["uid", "email", "role", "createdAt"]
     },
+    "AdminSetting": {
+      "title": "AdminSetting",
+      "description": "Admin security configuration document storing salted scrypt passcode hash.",
+      "type": "object",
+      "properties": {
+        "passcodeHash": { "type": "string", "minLength": 32, "maxLength": 300, "pattern": "^scrypt\\$[a-f0-9]+\\$[a-f0-9]+$" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["passcodeHash", "updatedByUid", "updatedByEmail", "updatedAt"]
+    },
     "ActivityLog": {
       "title": "ActivityLog",
       "description": "Immutable audit log entry for admin mutations and lead updates.",
@@ -271,6 +283,7 @@
     "/quotes/{quoteId}": { "schema": { "$ref": "#/entities/QuoteLead" }, "description": "Customer quote requests submitted via /quote." },
     "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/BookingLead" }, "description": "Customer event bookings submitted via /book." },
     "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Verified administrator allowlist keyed by Auth UID." },
+    "/admin_settings/{settingId}": { "schema": { "$ref": "#/entities/AdminSetting" }, "description": "Protected admin security settings such as changeable passcode hash." },
     "/activity_logs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Append-only admin audit logs." },
     "/test/{docId}": { "schema": { "$ref": "#/entities/TestConnectionDoc" }, "description": "Read-only client connection health probe (/test/connection)." }
   }
