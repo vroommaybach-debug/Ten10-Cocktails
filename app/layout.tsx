@@ -10,6 +10,7 @@ import {NavBar} from '@/components/layout/NavBar';
 import {Footer} from '@/components/layout/Footer';
 import {SmoothScroll} from '@/components/motion/SmoothScroll';
 import {AppErrorBoundary} from '@/components/providers/AppErrorBoundary';
+import {ExtensionNoiseGuard} from '@/components/providers/ExtensionNoiseGuard';
 import {FirebaseProvider} from '@/components/providers/FirebaseProvider';
 import './globals.css';
 
@@ -73,6 +74,7 @@ export default function RootLayout({children}: {children: React.ReactNode}) {
         >
           Skip to main content
         </a>
+        <ExtensionNoiseGuard />
         <FirebaseProvider>
           <SmoothScroll />
           <NavBar />

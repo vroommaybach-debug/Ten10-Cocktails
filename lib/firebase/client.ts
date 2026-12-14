@@ -15,39 +15,19 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import {getStorage, type FirebaseStorage} from 'firebase/storage';
-import firebaseConfigJson from '@/firebase-applet-config.json';
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'junestudioimagineai@gmail.com';
 
 const firebaseConfig = {
-  apiKey:
-    firebaseConfigJson.apiKey ||
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
-    '',
-  authDomain:
-    firebaseConfigJson.authDomain ||
-    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
-    '',
-  projectId:
-    firebaseConfigJson.projectId ||
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
-    '',
-  storageBucket:
-    firebaseConfigJson.storageBucket ||
-    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
-    '',
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '',
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '',
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || '',
   messagingSenderId:
-    firebaseConfigJson.messagingSenderId ||
-    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ||
-    '',
-  appId:
-    firebaseConfigJson.appId ||
-    process.env.NEXT_PUBLIC_FIREBASE_APP_ID ||
-    '',
+    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
   firestoreDatabaseId:
-    firebaseConfigJson.firestoreDatabaseId ||
-    process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID ||
-    '(default)',
+    process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID || '(default)',
 };
 
 export const firebaseApp: FirebaseApp = getApps().length

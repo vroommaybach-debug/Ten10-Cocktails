@@ -1,3 +1,12 @@
+export function normalizeSiteUrl(raw?: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return 'https://ten10cocktails.co.ng';
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  return withScheme.replace(/\/+$/, '');
+}
+
 export const SITE_CONFIG = {
   name: process.env.NEXT_PUBLIC_SITE_NAME || 'Ten10 Cocktails',
   promise: 'A perfect 10 at every event.',
@@ -6,10 +15,10 @@ export const SITE_CONFIG = {
     /\D/g,
     ''
   ),
-  displayPhone: '+234 803 840 8776',
+  displayPhone: '+234 8038408776',
   city: 'Lagos, Nigeria',
   hours: 'Mon – Sun · 9:00 AM – 10:00 PM WAT',
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+  siteUrl: normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL),
 } as const;
 
 export const NAV_LINKS = [
