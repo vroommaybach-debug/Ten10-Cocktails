@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MENU_ITEMS, MENU_CATEGORIES} from './menu';
+import fs from 'node:fs';
+import path from 'node:path';
+import {MENU_ITEMS, MENU_CATEGORIES, getBarTickerItems} from './menu';
 import {EVENT_PACKAGES} from './packages';
 import {GALLERY_EVENTS, EVENT_CATEGORIES} from './events';
 import {FAQ_ITEMS} from './faq';
@@ -33,4 +35,30 @@ test('gallery events map to defined event categories and FAQs cover key topics',
     assert.ok(EVENT_CATEGORIES.includes(evt.eventType));
   }
   assert.ok(FAQ_ITEMS.length >= 5);
+});
+
+test('all 20 uploaded bar bottle, can, and mixer photos exist on disk and are listed on the menu', () => {
+  const itemsWithImages = MENU_ITEMS.filter((entry) => Boolean(entry.image));
+  assert.equal(itemsWithImages.length, 20);
+
+  for (const item of itemsWithImages) {
+    assert.equal(item.available, true, `Expected available for ${item.id}`);
+    const filePath = path.join(process.cwd(), 'public', item.image!);
+    assert.equal(
+      fs.existsSync(filePath),
+      true,
+      `Missing asset on disk for ${item.id}: ${filePath}`
+    );
+  }
+});
+
+test('getBarTickerItems selects available newly added bar photos in sort order', () => {
+  const tickerItems = getBarTickerItems(MENU_ITEMS);
+  assert.equal(tickerItems.length, 15);
+  for (let i = 0; i < tickerItems.length; i++) {
+    assert.ok(tickerItems[i].image?.startsWith('/assets/bar/'));
+    if (i > 0) {
+      assert.ok(tickerItems[i].sortOrder >= tickerItems[i - 1].sortOrder);
+    }
+  }
 });

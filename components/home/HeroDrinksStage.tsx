@@ -12,8 +12,10 @@ import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.j
 import {
   HERO_DRINKS,
   computeDrinkTransform,
+  extractBottleSilhouetteSlices,
   extractStudioCutout,
   type HeroDrinkSpec,
+  type SilhouetteSlice,
 } from '@/lib/hero-drinks';
 import {useReducedMotion} from '@/hooks/use-reduced-motion';
 import {cn} from '@/lib/utils';
@@ -27,9 +29,14 @@ interface DrinkRig {
   spec: HeroDrinkSpec;
   group: THREE.Group;
   frontMesh: THREE.Mesh;
+  backMesh: THREE.Mesh;
   materials: THREE.Material[];
-  shadowMaterial: THREE.MeshBasicMaterial;
   frontTexture?: THREE.CanvasTexture;
+}
+
+interface DrinkCutoutAsset {
+  texture: THREE.CanvasTexture;
+  slices: SilhouetteSlice[];
 }
 
 function detectSoftwareGl(): boolean {
@@ -47,36 +54,10 @@ function detectSoftwareGl(): boolean {
   }
 }
 
-function createContactShadowTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createRadialGradient(
-      size / 2,
-      size / 2,
-      4,
-      size / 2,
-      size / 2,
-      size / 2
-    );
-    grad.addColorStop(0, 'rgba(6, 1, 14, 0.72)');
-    grad.addColorStop(0.55, 'rgba(10, 2, 22, 0.32)');
-    grad.addColorStop(1, 'rgba(10, 2, 22, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-async function buildDrinkCutoutTexture(
+async function buildDrinkCutoutAsset(
   src: string,
   maxAnisotropy: number
-): Promise<THREE.CanvasTexture> {
+): Promise<DrinkCutoutAsset> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new window.Image();
     el.crossOrigin = 'anonymous';
@@ -85,7 +66,7 @@ async function buildDrinkCutoutTexture(
     el.src = src;
   });
 
-  const maxDim = 560;
+  const maxDim = 640;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(32, Math.round(img.naturalWidth * scale));
   const h = Math.max(32, Math.round(img.naturalHeight * scale));
@@ -101,6 +82,7 @@ async function buildDrinkCutoutTexture(
   workCtx.drawImage(img, 0, 0, w, h);
   const imgData = workCtx.getImageData(0, 0, w, h);
   const bounds = extractStudioCutout(imgData.data, w, h);
+  const slices = extractBottleSilhouetteSlices(imgData.data, w, bounds, 36);
   workCtx.putImageData(imgData, 0, 0);
 
   const cropW = Math.max(8, bounds.maxX - bounds.minX + 1);
@@ -128,187 +110,196 @@ async function buildDrinkCutoutTexture(
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
   texture.needsUpdate = true;
-  return texture;
+  return {texture, slices};
 }
 
-function buildDrinkMeshRig(
-  spec: HeroDrinkSpec,
-  shadowTexture: THREE.CanvasTexture
-): DrinkRig {
+function smoothRadii(slices: SilhouetteSlice[]): number[] {
+  return slices.map((slice, idx) => {
+    if (idx === 0 || idx === slices.length - 1) {
+      return slice.rNorm;
+    }
+    return (
+      slices[idx - 1].rNorm * 0.15 +
+      slice.rNorm * 0.7 +
+      slices[idx + 1].rNorm * 0.15
+    );
+  });
+}
+
+function buildSilhouetteBottleGeometries(
+  slices: SilhouetteSlice[],
+  targetHeight: number
+): {frontGeo: THREE.BufferGeometry; backGeo: THREE.BufferGeometry} {
+  const radii = smoothRadii(slices);
+  const rows = slices.length;
+
+  // Front curved label surface sculpted 1:1 to each bottle's true pixel silhouette
+  const frontRadialSegs = 32;
+  const frontThetaMax = Math.PI * 0.44;
+  const sinMax = Math.sin(frontThetaMax);
+  const frontPositions: number[] = [];
+  const frontUvs: number[] = [];
+  const frontIndices: number[] = [];
+
+  for (let i = 0; i < rows; i++) {
+    const slice = slices[i];
+    const y = (slice.yNorm - 0.5) * targetHeight;
+    const r = Math.max(0.015, radii[i] * targetHeight);
+    const spanU = Math.max(0.02, slice.rightU - slice.leftU);
+    const margin = Math.min(0.012, spanU * 0.045);
+    const uStart = slice.leftU + margin;
+    const uEnd = Math.max(uStart + 0.01, slice.rightU - margin);
+
+    for (let j = 0; j <= frontRadialSegs; j++) {
+      const ratio = j / frontRadialSegs;
+      const theta = -frontThetaMax + ratio * (frontThetaMax * 2);
+      const x = r * Math.sin(theta);
+      const z = r * Math.cos(theta);
+      frontPositions.push(x, y, z);
+
+      const orthoT = 0.5 + 0.5 * (Math.sin(theta) / sinMax);
+      const u = THREE.MathUtils.clamp(
+        THREE.MathUtils.lerp(uStart, uEnd, orthoT),
+        0.002,
+        0.998
+      );
+      frontUvs.push(u, THREE.MathUtils.clamp(slice.yNorm, 0.002, 0.998));
+    }
+  }
+
+  for (let i = 0; i < rows - 1; i++) {
+    for (let j = 0; j < frontRadialSegs; j++) {
+      const a = i * (frontRadialSegs + 1) + j;
+      const b = a + 1;
+      const c = (i + 1) * (frontRadialSegs + 1) + j;
+      const d = c + 1;
+      frontIndices.push(a, b, d, a, d, c);
+    }
+  }
+
+  const frontGeo = new THREE.BufferGeometry();
+  frontGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(frontPositions, 3)
+  );
+  frontGeo.setAttribute('uv', new THREE.Float32BufferAttribute(frontUvs, 2));
+  frontGeo.setIndex(frontIndices);
+  frontGeo.computeVertexNormals();
+
+  // Slimmed rear hemisphere strictly tucked inside front contour so zero rim/bubble bulges appear
+  const backRadialSegs = 24;
+  const backThetaStart = frontThetaMax - 0.04;
+  const backThetaSpan = Math.PI * 2 - backThetaStart * 2;
+  const backPositions: number[] = [];
+  const backIndices: number[] = [];
+
+  for (let i = 0; i < rows; i++) {
+    const slice = slices[i];
+    const y = (slice.yNorm - 0.5) * targetHeight;
+    const r = Math.max(0.012, radii[i] * targetHeight * 0.94);
+
+    for (let j = 0; j <= backRadialSegs; j++) {
+      const ratio = j / backRadialSegs;
+      const theta = backThetaStart + ratio * backThetaSpan;
+      const x = r * Math.sin(theta);
+      const z = r * Math.cos(theta);
+      backPositions.push(x, y, z);
+    }
+  }
+
+  for (let i = 0; i < rows - 1; i++) {
+    for (let j = 0; j < backRadialSegs; j++) {
+      const a = i * (backRadialSegs + 1) + j;
+      const b = a + 1;
+      const c = (i + 1) * (backRadialSegs + 1) + j;
+      const d = c + 1;
+      backIndices.push(a, b, d, a, d, c);
+    }
+  }
+
+  // Watertight slim bottom & top cap fans inside the silhouette radius
+  const capSegs = 28;
+  const bottomCenterIdx = backPositions.length / 3;
+  const bottomY = (slices[0].yNorm - 0.5) * targetHeight;
+  const bottomR = Math.max(0.012, radii[0] * targetHeight * 0.93);
+  backPositions.push(0, bottomY, 0);
+  const bottomRingStart = backPositions.length / 3;
+  for (let j = 0; j <= capSegs; j++) {
+    const theta = (j / capSegs) * Math.PI * 2;
+    backPositions.push(bottomR * Math.sin(theta), bottomY, bottomR * Math.cos(theta));
+  }
+  for (let j = 0; j < capSegs; j++) {
+    backIndices.push(bottomCenterIdx, bottomRingStart + j + 1, bottomRingStart + j);
+  }
+
+  const topCenterIdx = backPositions.length / 3;
+  const topY = (slices[rows - 1].yNorm - 0.5) * targetHeight;
+  const topR = Math.max(0.012, radii[rows - 1] * targetHeight * 0.93);
+  backPositions.push(0, topY, 0);
+  const topRingStart = backPositions.length / 3;
+  for (let j = 0; j <= capSegs; j++) {
+    const theta = (j / capSegs) * Math.PI * 2;
+    backPositions.push(topR * Math.sin(theta), topY, topR * Math.cos(theta));
+  }
+  for (let j = 0; j < capSegs; j++) {
+    backIndices.push(topCenterIdx, topRingStart + j, topRingStart + j + 1);
+  }
+
+  const backGeo = new THREE.BufferGeometry();
+  backGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(backPositions, 3)
+  );
+  backGeo.setIndex(backIndices);
+  backGeo.computeVertexNormals();
+
+  return {frontGeo, backGeo};
+}
+
+function buildDrinkMeshRig(spec: HeroDrinkSpec): DrinkRig {
   const group = new THREE.Group();
+  // Hidden until exact silhouette cutout & slices resolve — prevents any oversized placeholder flash
+  group.visible = false;
   const materials: THREE.Material[] = [];
 
-  const points = spec.profile.map((p) => new THREE.Vector2(p.r, p.y));
-  const maxR = Math.max(...spec.profile.map((p) => p.r));
-  const maxY = Math.max(...spec.profile.map((p) => p.y));
-
-  // Part 1: Full 360-degree PBR glass / brushed aluminum bottle shell
-  const bodyGeo = new THREE.LatheGeometry(points, 36);
-  bodyGeo.computeVertexNormals();
-  const bodyMat = new THREE.MeshPhysicalMaterial({
+  const backMat = new THREE.MeshPhysicalMaterial({
     color: spec.glassColor,
     metalness: spec.metalness,
-    roughness: spec.roughness,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 1.35,
+    roughness: Math.max(0.26, spec.roughness),
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.72,
     transparent: true,
     opacity: 0,
   });
-  materials.push(bodyMat);
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  bodyMesh.renderOrder = 1;
-  group.add(bodyMesh);
+  materials.push(backMat);
 
-  // Part 2: Curved front-hemisphere artwork shell with planar orthographic UVs
-  const frontPoints = spec.profile.map(
-    (p) => new THREE.Vector2(p.r > 0.01 ? p.r * 1.022 : p.r, p.y)
-  );
-  const frontGeo = new THREE.LatheGeometry(
-    frontPoints,
-    30,
-    -Math.PI * 0.44,
-    Math.PI * 0.88
-  );
-  const posAttr = frontGeo.attributes.position;
-  const uvAttr = frontGeo.attributes.uv;
-  // Don Julio cutout includes the cork knob above the glass lip, so crop UV top cleanly to the lip
-  const texTopRatio = spec.capStyle === 'cork' ? 0.855 : 1.0;
-  for (let i = 0; i < posAttr.count; i++) {
-    const vx = posAttr.getX(i);
-    const vy = posAttr.getY(i);
-    const u = THREE.MathUtils.clamp(0.5 + vx / (2 * maxR), 0.005, 0.995);
-    const v = THREE.MathUtils.clamp((vy / maxY) * texTopRatio, 0.005, 0.995);
-    uvAttr.setXY(i, u, v);
-  }
-  uvAttr.needsUpdate = true;
-  frontGeo.computeVertexNormals();
+  const backMesh = new THREE.Mesh(new THREE.BufferGeometry(), backMat);
+  backMesh.renderOrder = 1;
+  group.add(backMesh);
 
   const frontMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    metalness: spec.id === 'heineken' ? 0.26 : 0.05,
-    roughness: spec.id === 'heineken' ? 0.28 : 0.24,
-    envMapIntensity: 0.9,
+    metalness: spec.id === 'heineken' ? 0.22 : 0.04,
+    roughness: spec.id === 'heineken' ? 0.26 : 0.22,
+    envMapIntensity: 0.72,
     transparent: true,
     opacity: 0,
-    alphaTest: 0.08,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    alphaTest: 0.42,
+    side: THREE.FrontSide,
   });
-  frontMat.userData.isArtwork = true;
   materials.push(frontMat);
 
-  const frontMesh = new THREE.Mesh(frontGeo, frontMat);
-  frontMesh.renderOrder = 3;
-  frontMesh.visible = false;
+  const frontMesh = new THREE.Mesh(new THREE.BufferGeometry(), frontMat);
+  frontMesh.renderOrder = 2;
   group.add(frontMesh);
-
-  // Part 3 & 4: Sculpted 3D cap / cork / foil / metallic aluminum lid
-  const capMat = new THREE.MeshStandardMaterial({
-    color: spec.capColor,
-    metalness:
-      spec.capStyle === 'cork' ? 0.08 : spec.capStyle === 'can-lid' ? 0.92 : 0.72,
-    roughness:
-      spec.capStyle === 'cork' ? 0.48 : spec.capStyle === 'can-lid' ? 0.18 : 0.24,
-    envMapIntensity: 1.25,
-    transparent: true,
-    opacity: 0,
-  });
-  materials.push(capMat);
-
-  if (spec.capStyle === 'cork') {
-    const woodKnob = new THREE.Mesh(
-      new THREE.SphereGeometry(0.195, 24, 18),
-      capMat
-    );
-    woodKnob.scale.set(1, 0.72, 1);
-    woodKnob.position.y = maxY + 0.12;
-    group.add(woodKnob);
-
-    const neckBandMat = new THREE.MeshStandardMaterial({
-      color: 0x161f38,
-      metalness: 0.25,
-      roughness: 0.4,
-      transparent: true,
-      opacity: 0,
-    });
-    materials.push(neckBandMat);
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.156, 0.156, 0.22, 24, 1, true),
-      neckBandMat
-    );
-    band.position.y = maxY - 0.19;
-    group.add(band);
-  } else if (spec.capStyle === 'can-lid') {
-    const topRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.255, 0.014, 10, 32),
-      capMat
-    );
-    topRim.rotation.x = Math.PI / 2;
-    topRim.position.y = maxY;
-    group.add(topRim);
-
-    const topPlate = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.252, 0.252, 0.012, 32),
-      capMat
-    );
-    topPlate.position.y = maxY - 0.01;
-    group.add(topPlate);
-
-    const bottomRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.244, 0.012, 10, 32),
-      capMat
-    );
-    bottomRim.rotation.x = Math.PI / 2;
-    bottomRim.position.y = 0.01;
-    group.add(bottomRim);
-  } else if (spec.capStyle === 'foil') {
-    const foil = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.124, 0.165, 0.56, 28),
-      capMat
-    );
-    foil.position.y = maxY - 0.27;
-    group.add(foil);
-  } else if (spec.capStyle === 'crown') {
-    const crown = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.128, 0.132, 0.075, 16),
-      capMat
-    );
-    crown.position.y = maxY - 0.01;
-    group.add(crown);
-  } else {
-    const screw = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 0.34, 24),
-      capMat
-    );
-    screw.position.y = maxY - 0.16;
-    group.add(screw);
-  }
-
-  // Contact shadow disc grounded under bottle pivot
-  const shadowMaterial = new THREE.MeshBasicMaterial({
-    map: shadowTexture,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-  });
-  const shadowMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(maxR * 1.45, 24),
-    shadowMaterial
-  );
-  shadowMesh.rotation.x = -Math.PI / 2;
-  shadowMesh.position.y = 0.01;
-  group.add(shadowMesh);
 
   return {
     spec,
     group,
     frontMesh,
+    backMesh,
     materials,
-    shadowMaterial,
   };
 }
 
@@ -341,12 +332,11 @@ export function HeroDrinksStage({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.15;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
-    renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
     renderer.setClearColor(0x000000, 0);
 
     const width = Math.max(240, mount.clientWidth);
@@ -363,41 +353,30 @@ export function HeroDrinksStage({
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
-    camera.position.set(0, -0.18, 8.2);
-    camera.lookAt(0, -0.18, 0);
+    camera.position.set(0, -0.05, 8.2);
+    camera.lookAt(0, -0.05, 0);
 
-    // Three-point warm/cool studio lighting rig + crisp front fill for labels
-    const hemiLight = new THREE.HemisphereLight(0xefe9f7, 0x240944, 1.05);
+    // Balanced studio lighting without harsh blown-out specular boxes
+    const hemiLight = new THREE.HemisphereLight(0xf3eefb, 0x240944, 1.12);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4df, 2.45);
-    keyLight.position.set(3.8, 5.4, 5.2);
-    if (!isSoftwareGl) {
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.bias = -0.0005;
-      keyLight.shadow.normalBias = 0.02;
-    }
+    const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.2);
+    keyLight.position.set(3.6, 5.2, 5.4);
     scene.add(keyLight);
 
-    const frontFillLight = new THREE.DirectionalLight(0xf6f4ee, 0.95);
-    frontFillLight.position.set(0.2, 1.0, 6.2);
+    const frontFillLight = new THREE.DirectionalLight(0xfaf8f5, 1.05);
+    frontFillLight.position.set(0.1, 0.8, 6.4);
     scene.add(frontFillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x0cc75a, 1.55);
-    rimLight.position.set(-4.2, 2.8, -3.5);
+    const rimLight = new THREE.DirectionalLight(0x0cc75a, 1.25);
+    rimLight.position.set(-4.0, 2.6, -3.2);
     scene.add(rimLight);
 
-    const goldAccentLight = new THREE.PointLight(0xffd42b, 1.6, 12);
-    goldAccentLight.position.set(2.2, 1.6, 3.2);
-    scene.add(goldAccentLight);
-
-    const shadowTex = createContactShadowTexture();
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
     const rigs: DrinkRig[] = HERO_DRINKS.map((spec) => {
-      const rig = buildDrinkMeshRig(spec, shadowTex);
+      const rig = buildDrinkMeshRig(spec);
       stageGroup.add(rig.group);
       return rig;
     });
@@ -405,25 +384,34 @@ export function HeroDrinksStage({
     const maxAniso = renderer.capabilities.getMaxAnisotropy?.() ?? 4;
     let disposed = false;
 
-    // Load and flood-fill cutout textures cleanly from local user images
+    // Load studio images, flood-fill backdrop cleanly, and sculpt exact 1:1 silhouette meshes
     rigs.forEach((rig) => {
-      void buildDrinkCutoutTexture(rig.spec.imageSrc, maxAniso)
-        .then((tex) => {
+      void buildDrinkCutoutAsset(rig.spec.imageSrc, maxAniso)
+        .then(({texture, slices}) => {
           if (disposed) {
-            tex.dispose();
+            texture.dispose();
             return;
           }
-          rig.frontTexture = tex;
-          for (const mat of rig.materials) {
-            if (mat.userData.isArtwork && mat instanceof THREE.MeshStandardMaterial) {
-              mat.map = tex;
-              mat.needsUpdate = true;
-            }
-          }
-          rig.frontMesh.visible = true;
+          const targetHeight = rig.spec.id === 'heineken' ? 1.24 : 2.15;
+          const {frontGeo, backGeo} = buildSilhouetteBottleGeometries(
+            slices,
+            targetHeight
+          );
+
+          rig.frontMesh.geometry.dispose();
+          rig.frontMesh.geometry = frontGeo;
+          rig.backMesh.geometry.dispose();
+          rig.backMesh.geometry = backGeo;
+
+          rig.frontTexture = texture;
+          const frontMat = rig.frontMesh.material as THREE.MeshStandardMaterial;
+          frontMat.map = texture;
+          frontMat.needsUpdate = true;
+
+          rig.group.visible = true;
         })
         .catch(() => {
-          // Keeps physical tinted bottle fallback cleanly visible if texture fails
+          // Leave missing texture rig hidden cleanly if asset fails to load
         });
     });
 
@@ -456,12 +444,12 @@ export function HeroDrinksStage({
       const w = Math.max(240, mount.clientWidth);
       const h = Math.max(280, mount.clientHeight);
       camera.aspect = w / h;
-      camera.position.z = w < 440 ? 9.1 : 8.2;
+      camera.position.z = w < 440 ? 9.3 : 8.2;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     };
     if (width < 440 || camera.aspect < 0.9) {
-      camera.position.z = 9.1;
+      camera.position.z = 9.3;
       camera.updateProjectionMatrix();
     }
     const resizeObserver = new ResizeObserver(onResize);
@@ -507,7 +495,6 @@ export function HeroDrinksStage({
       const elapsed = (nowMs - startMs) / 1000;
       lastMs = nowMs;
 
-      // Wall-clock driven load progress so slow software WebGL still lands cleanly at ~1.05s
       const loadProgress = reducedMotion ? 1 : Math.min(1, elapsed / 1.05);
 
       smoothScroll = reducedMotion
@@ -567,7 +554,6 @@ export function HeroDrinksStage({
           mat.opacity = state.opacity;
           mat.visible = state.opacity > 0.015;
         }
-        rig.shadowMaterial.opacity = state.opacity * 0.42;
       }
 
       renderer.render(scene, camera);
@@ -603,10 +589,8 @@ export function HeroDrinksStage({
         for (const mat of rig.materials) {
           mat.dispose();
         }
-        rig.shadowMaterial.dispose();
         rig.frontTexture?.dispose();
       }
-      shadowTex.dispose();
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === mount) {
@@ -626,12 +610,6 @@ export function HeroDrinksStage({
         className
       )}
     >
-      {/* Ambient aubergine/emerald stage backdrop */}
-      <div
-        aria-hidden="true"
-        className="glow-purple-spot pointer-events-none absolute inset-4 rounded-full opacity-95"
-      />
-
       {/* Big Ten10 Cocktails crest logo centered inside the hovering 3D drinks ring */}
       <div className="pointer-events-none relative z-10 -translate-y-4 sm:-translate-y-5">
         <Image

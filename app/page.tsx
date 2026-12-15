@@ -1,5 +1,6 @@
 import type {Metadata} from 'next';
 import {ArrowRight, MessageCircle} from 'lucide-react';
+import {BarTickerGallery} from '@/components/home/BarTickerGallery';
 import {HeroHome} from '@/components/home/HeroHome';
 import {JsonLd} from '@/components/seo/JsonLd';
 import {LiquidWave} from '@/components/motion/LiquidWave';
@@ -13,7 +14,7 @@ import {Section} from '@/components/ui/Section';
 import {Testimonial} from '@/components/ui/Testimonial';
 import {SCORECARD_METRICS} from '@/lib/about';
 import {formatNGN} from '@/lib/format';
-import {MENU_ITEMS} from '@/lib/menu';
+import {MENU_ITEMS, getBarTickerItems} from '@/lib/menu';
 import {PAGE_COPY} from '@/lib/pages';
 import {SITE_CONFIG, buildDirectWhatsAppUrl} from '@/lib/site-config';
 import {TESTIMONIALS} from '@/lib/testimonials';
@@ -32,6 +33,7 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   const signaturePours = MENU_ITEMS.filter((item) => item.featured).slice(0, 4);
+  const barTickerItems = getBarTickerItems(MENU_ITEMS);
 
   const organizationLd = {
     '@context': 'https://schema.org',
@@ -156,6 +158,8 @@ export default function HomePage() {
           ))}
         </div>
       </Section>
+
+      <BarTickerGallery items={barTickerItems} />
 
       <Section className="bg-purple-soft/30">
         <Reveal>

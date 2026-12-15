@@ -48,12 +48,12 @@ export const HERO_DRINKS: HeroDrinkSpec[] = [
     capStyle: 'screw',
     metalness: 0.12,
     roughness: 0.16,
-    restPos: [-2.05, -0.3, 0.05],
-    restRot: [0.02, 0.22, 0.08],
+    restPos: [-2.12, 1.06, 0.08],
+    restRot: [0.02, 0.18, 0.06],
     restScale: 0.78,
     loadDelay: 0.14,
     loadSpinOffset: -Math.PI * 0.55,
-    scrollOutPos: [-0.45, 0.14, 0.25],
+    scrollOutPos: [-0.45, 0.16, 0.25],
     scrollOutRot: [0.08, -0.32, -0.1],
     profile: [
       {r: 0.001, y: 0.0},
@@ -78,13 +78,13 @@ export const HERO_DRINKS: HeroDrinkSpec[] = [
     capColor: 0x151215,
     capStyle: 'crown',
     metalness: 0.14,
-    roughness: 0.18,
-    restPos: [-1.82, -2.02, 0.45],
-    restRot: [0.02, 0.16, 0.05],
-    restScale: 0.8,
+    roughness: 0.24,
+    restPos: [-1.9, -0.96, 0.34],
+    restRot: [0.02, 0.14, 0.04],
+    restScale: 0.78,
     loadDelay: 0.07,
     loadSpinOffset: -Math.PI * 0.4,
-    scrollOutPos: [-0.42, -0.1, 0.35],
+    scrollOutPos: [-0.4, -0.14, 0.34],
     scrollOutRot: [-0.06, -0.28, -0.08],
     profile: [
       {r: 0.001, y: 0.0},
@@ -104,17 +104,17 @@ export const HERO_DRINKS: HeroDrinkSpec[] = [
     subtitle: '100% Agave Tequila · 750ml',
     imageSrc:
       '/assets/aistudio/Don_Julio_Reposado_bottle_photog__e2165169_2K_463e5a6f.jpg',
-    glassColor: 0xb67b24,
+    glassColor: 0x8f5d1a,
     capColor: 0x3b1f12,
     capStyle: 'cork',
     metalness: 0.1,
-    roughness: 0.14,
-    restPos: [2.04, -0.22, 0.3],
-    restRot: [0.02, -0.18, -0.06],
-    restScale: 0.88,
+    roughness: 0.24,
+    restPos: [2.14, 1.0, 0.24],
+    restRot: [0.02, -0.16, -0.05],
+    restScale: 0.8,
     loadDelay: 0.0,
     loadSpinOffset: Math.PI * 0.5,
-    scrollOutPos: [0.45, 0.16, 0.32],
+    scrollOutPos: [0.44, 0.18, 0.32],
     scrollOutRot: [0.08, 0.3, 0.08],
     profile: [
       {r: 0.001, y: 0.0},
@@ -139,13 +139,13 @@ export const HERO_DRINKS: HeroDrinkSpec[] = [
     capColor: 0xd9b24e,
     capStyle: 'foil',
     metalness: 0.18,
-    roughness: 0.16,
-    restPos: [1.84, -2.02, 0.15],
-    restRot: [0.01, -0.2, -0.05],
+    roughness: 0.24,
+    restPos: [1.92, -0.98, 0.16],
+    restRot: [0.01, -0.16, -0.04],
     restScale: 0.78,
     loadDelay: 0.1,
     loadSpinOffset: Math.PI * 0.42,
-    scrollOutPos: [0.42, -0.1, 0.28],
+    scrollOutPos: [0.4, -0.14, 0.28],
     scrollOutRot: [-0.06, 0.28, 0.09],
     profile: [
       {r: 0.001, y: 0.0},
@@ -168,14 +168,14 @@ export const HERO_DRINKS: HeroDrinkSpec[] = [
     glassColor: 0x0e7335,
     capColor: 0xd9dfe3,
     capStyle: 'can-lid',
-    metalness: 0.72,
-    roughness: 0.22,
-    restPos: [0.0, -2.14, 0.68],
-    restRot: [0.04, -0.1, 0.04],
+    metalness: 0.65,
+    roughness: 0.26,
+    restPos: [0.0, -1.56, 0.62],
+    restRot: [0.04, -0.08, 0.03],
     restScale: 0.9,
     loadDelay: 0.18,
     loadSpinOffset: Math.PI * 0.65,
-    scrollOutPos: [0.0, -0.16, 0.45],
+    scrollOutPos: [0.0, -0.18, 0.44],
     scrollOutRot: [0.1, 0.35, -0.05],
     profile: [
       {r: 0.001, y: 0.0},
@@ -194,6 +194,13 @@ export interface DrinkTransformState {
   rotation: [number, number, number];
   scale: number;
   opacity: number;
+}
+
+export interface SilhouetteSlice {
+  yNorm: number;
+  leftU: number;
+  rightU: number;
+  rNorm: number;
 }
 
 function clamp01(value: number): number {
@@ -236,10 +243,10 @@ export function computeDrinkTransform(params: {
   const loadScale = 0.68 + staggeredLoad * 0.32;
 
   const hoverAmp = staggeredLoad;
-  const orbitX = Math.cos(elapsed * 0.95 + index * 1.35) * 0.065 * hoverAmp;
-  const bobY = Math.sin(elapsed * 1.45 + index * 1.2) * 0.09 * hoverAmp;
-  const bobZ = Math.sin(elapsed * 1.05 + index * 1.7) * 0.06 * hoverAmp;
-  const swayZ = Math.cos(elapsed * 1.15 + index * 0.9) * 0.032 * hoverAmp;
+  const orbitX = Math.cos(elapsed * 0.95 + index * 1.35) * 0.06 * hoverAmp;
+  const bobY = Math.sin(elapsed * 1.45 + index * 1.2) * 0.08 * hoverAmp;
+  const bobZ = Math.sin(elapsed * 1.05 + index * 1.7) * 0.05 * hoverAmp;
+  const swayZ = Math.cos(elapsed * 1.15 + index * 0.9) * 0.028 * hoverAmp;
 
   const x = spec.restPos[0] + orbitX + spec.scrollOutPos[0] * flare;
   const y =
@@ -251,12 +258,11 @@ export function computeDrinkTransform(params: {
   const ry =
     spec.restRot[1] +
     loadSpinY +
-    Math.sin(elapsed * 0.85 + index * 1.1) * 0.14 * hoverAmp +
+    Math.sin(elapsed * 0.85 + index * 1.1) * 0.12 * hoverAmp +
     spec.scrollOutRot[1] * flare;
   const rz = spec.restRot[2] + swayZ + spec.scrollOutRot[2] * flare;
 
   const scale = spec.restScale * loadScale;
-  // Persistent visibility: once entered, drinks remain visible and hovering around the logo
   const opacity = clamp01(staggeredLoad);
 
   return {
@@ -268,8 +274,9 @@ export function computeDrinkTransform(params: {
 }
 
 /**
- * Removes uniform light-studio cyclorama backdrop via border-seeded BFS flood fill,
- * returning tight foreground bounds so inner white labels stay 100% opaque.
+ * Removes uniform light-studio cyclorama backdrop via border-seeded BFS flood fill
+ * plus edge halo cleanup, returning tight foreground bounds while keeping inner
+ * white bottle labels 100% opaque.
  */
 export function extractStudioCutout(
   pixels: Uint8ClampedArray,
@@ -283,6 +290,26 @@ export function extractStudioCutout(
   let head = 0;
   let tail = 0;
 
+  // Sample outer corner studio tone so slightly warm/cool seamless cycloramas strip cleanly
+  const cornerCoords = [
+    [0, 0],
+    [Math.max(0, width - 1), 0],
+    [0, Math.max(0, height - 1)],
+    [Math.max(0, width - 1), Math.max(0, height - 1)],
+  ];
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  for (const [cx, cy] of cornerCoords) {
+    const co = (cy * width + cx) * 4;
+    sumR += pixels[co];
+    sumG += pixels[co + 1];
+    sumB += pixels[co + 2];
+  }
+  const bgR = sumR / 4;
+  const bgG = sumG / 4;
+  const bgB = sumB / 4;
+
   const isStudioBackdropPixel = (idx: number): boolean => {
     const o = idx * 4;
     const r = pixels[o];
@@ -290,8 +317,13 @@ export function extractStudioCutout(
     const b = pixels[o + 2];
     const maxC = Math.max(r, g, b);
     const minC = Math.min(r, g, b);
+    const chroma = maxC - minC;
     const luma = (r * 299 + g * 587 + b * 114) / 1000;
-    return luma >= 186 && maxC - minC <= 32;
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+    return (
+      (luma >= 162 && chroma <= 38) ||
+      (dist <= 48 && luma >= 140 && chroma <= 42)
+    );
   };
 
   const enqueue = (x: number, y: number) => {
@@ -324,6 +356,33 @@ export function extractStudioCutout(
     if (y + 1 < height) enqueue(x, y + 1);
   }
 
+  // Strip 1px pale studio anti-aliased halo hugging the foreground edge
+  const fringeIndices: number[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      if (isBg[idx]) continue;
+      const touchesBg =
+        (x > 0 && isBg[idx - 1]) ||
+        (x + 1 < width && isBg[idx + 1]) ||
+        (y > 0 && isBg[idx - width]) ||
+        (y + 1 < height && isBg[idx + width]);
+      if (!touchesBg) continue;
+      const o = idx * 4;
+      const r = pixels[o];
+      const g = pixels[o + 1];
+      const b = pixels[o + 2];
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      const luma = (r * 299 + g * 587 + b * 114) / 1000;
+      if (luma >= 134 && chroma <= 40) {
+        fringeIndices.push(idx);
+      }
+    }
+  }
+  for (const idx of fringeIndices) {
+    isBg[idx] = 1;
+  }
+
   let minX = width;
   let minY = height;
   let maxX = -1;
@@ -336,21 +395,6 @@ export function extractStudioCutout(
       if (isBg[idx]) {
         pixels[o + 3] = 0;
       } else {
-        // Soften 1px fringe bordering the transparent studio backdrop
-        const touchesBg =
-          (x > 0 && isBg[idx - 1]) ||
-          (x + 1 < width && isBg[idx + 1]) ||
-          (y > 0 && isBg[idx - width]) ||
-          (y + 1 < height && isBg[idx + width]);
-        if (touchesBg) {
-          const r = pixels[o];
-          const g = pixels[o + 1];
-          const b = pixels[o + 2];
-          const luma = (r * 299 + g * 587 + b * 114) / 1000;
-          if (luma > 142) {
-            pixels[o + 3] = Math.max(20, Math.round(255 - (luma - 142) * 2.5));
-          }
-        }
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -364,4 +408,61 @@ export function extractStudioCutout(
   }
 
   return {minX, minY, maxX, maxY};
+}
+
+/**
+ * Measures the exact per-height silhouette of the isolated bottle/can pixels so
+ * the 3D mesh hugs the true contour cleanly without generic capsule bulge.
+ */
+export function extractBottleSilhouetteSlices(
+  pixels: Uint8ClampedArray,
+  width: number,
+  bounds: {minX: number; minY: number; maxX: number; maxY: number},
+  sliceCount = 28
+): SilhouetteSlice[] {
+  const cropW = Math.max(1, bounds.maxX - bounds.minX + 1);
+  const cropH = Math.max(1, bounds.maxY - bounds.minY + 1);
+  const slices: SilhouetteSlice[] = [];
+
+  for (let i = 0; i < sliceCount; i++) {
+    const yNorm = i / Math.max(1, sliceCount - 1);
+    const py = Math.min(
+      bounds.maxY,
+      Math.max(bounds.minY, Math.round(bounds.maxY - yNorm * (cropH - 1)))
+    );
+
+    let rowLeft = bounds.maxX;
+    let rowRight = bounds.minX;
+    let found = false;
+
+    for (let px = bounds.minX; px <= bounds.maxX; px++) {
+      const alpha = pixels[(py * width + px) * 4 + 3];
+      if (alpha >= 64) {
+        if (!found) {
+          rowLeft = px;
+          found = true;
+        }
+        rowRight = px;
+      }
+    }
+
+    if (!found) {
+      rowLeft = bounds.minX;
+      rowRight = bounds.maxX;
+    }
+
+    const leftU = (rowLeft - bounds.minX) / cropW;
+    const rightU = Math.max(leftU + 0.04, (rowRight + 1 - bounds.minX) / cropW);
+    const spanPx = Math.max(4, rowRight - rowLeft + 1);
+    const rNorm = Math.max(0.025, spanPx / (2 * cropH));
+
+    slices.push({
+      yNorm,
+      leftU: clamp01(leftU),
+      rightU: clamp01(rightU),
+      rNorm,
+    });
+  }
+
+  return slices;
 }

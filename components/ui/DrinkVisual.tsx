@@ -15,6 +15,7 @@ interface DrinkVisualProps {
   accentTone: 'purple' | 'green' | 'yellow';
   image?: string;
   condensation?: boolean;
+  eager?: boolean;
   className?: string;
 }
 
@@ -55,6 +56,7 @@ export function DrinkVisual({
   accentTone,
   image,
   condensation = false,
+  eager = false,
   className,
 }: DrinkVisualProps) {
   if (image) {
@@ -69,6 +71,7 @@ export function DrinkVisual({
           src={image}
           alt={`${title} — ${category}`}
           fill
+          loading={eager ? 'eager' : undefined}
           sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
           referrerPolicy="no-referrer"
           className="object-cover"

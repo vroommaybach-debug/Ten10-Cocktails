@@ -14,6 +14,18 @@ interface AppErrorBoundaryState {
   message: string;
 }
 
+function isStaleChunkError(error: Error): boolean {
+  const msg = `${error.name} ${error.message}`;
+  return (
+    msg.includes("reading 'call'") ||
+    msg.includes('ChunkLoadError') ||
+    msg.includes('Loading chunk') ||
+    msg.includes('dynamically imported module')
+  );
+}
+
+const CHUNK_RELOAD_KEY = 'ten10_chunk_reload_at';
+
 export class AppErrorBoundary extends Component<
   AppErrorBoundaryProps,
   AppErrorBoundaryState
@@ -31,6 +43,18 @@ export class AppErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    if (typeof window !== 'undefined' && isStaleChunkError(error)) {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+        if (Date.now() - lastReload > 15000) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
+    }
     console.error('Application ErrorBoundary caught:', error, info.componentStack);
   }
 
@@ -69,10 +93,16 @@ export class AppErrorBoundary extends Component<
               type="button"
               variant="primary"
               size="md"
-              onClick={() => this.setState({hasError: false, message: ''})}
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  window.location.reload();
+                } else {
+                  this.setState({hasError: false, message: ''});
+                }
+              }}
             >
               <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Try Again</span>
+              <span>Reload Page</span>
             </Button>
           </div>
         </Card>
