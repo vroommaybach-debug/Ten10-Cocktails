@@ -1,7 +1,6 @@
 'use client';
 
 import {useRef} from 'react';
-import Image from 'next/image';
 import gsap from 'gsap';
 import {ScrollTrigger} from 'gsap/ScrollTrigger';
 import {useGSAP} from '@gsap/react';
@@ -10,6 +9,7 @@ import {Button} from '@/components/ui/Button';
 import {Eyebrow} from '@/components/ui/Eyebrow';
 import {Section} from '@/components/ui/Section';
 import {useReducedMotion} from '@/hooks/use-reduced-motion';
+import {HeroDrinksStage} from './HeroDrinksStage';
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -21,8 +21,9 @@ interface HeroHomeProps {
 
 export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
   const heroRef = useRef<HTMLDivElement>(null);
-  const logoWrapRef = useRef<HTMLDivElement>(null);
+  const stageWrapRef = useRef<HTMLDivElement>(null);
   const ctaWrapRef = useRef<HTMLDivElement>(null);
+  const scrollProgressRef = useRef<number>(0);
   const reducedMotion = useReducedMotion();
 
   const words = headline.split(' ');
@@ -37,7 +38,8 @@ export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
       );
 
       if (reducedMotion) {
-        gsap.set([logoWrapRef.current, ctaWrapRef.current, ...wordNodes], {
+        scrollProgressRef.current = 0;
+        gsap.set([stageWrapRef.current, ctaWrapRef.current, ...wordNodes], {
           clearProps: 'all',
         });
         return;
@@ -45,11 +47,11 @@ export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
 
       const tl = gsap.timeline({defaults: {ease: 'expo.out'}});
 
-      if (logoWrapRef.current) {
+      if (stageWrapRef.current) {
         tl.fromTo(
-          logoWrapRef.current,
-          {scale: 0.78, rotate: -10, opacity: 0},
-          {scale: 1, rotate: 0, opacity: 1, duration: 0.55}
+          stageWrapRef.current,
+          {scale: 0.92, y: 24, opacity: 0},
+          {scale: 1, y: 0, opacity: 1, duration: 0.7}
         );
       }
 
@@ -58,7 +60,7 @@ export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
           wordNodes,
           {yPercent: 100, opacity: 0},
           {yPercent: 0, opacity: 1, duration: 0.45, stagger: 0.035},
-          '-=0.4'
+          '-=0.5'
         );
       }
 
@@ -71,29 +73,59 @@ export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
         );
       }
 
-      if (logoWrapRef.current) {
-        gsap.to(logoWrapRef.current, {
-          y: -44,
+      const updateScrollProgress = () => {
+        const threshold = Math.max(360, container.offsetHeight * 0.82);
+        const raw = window.scrollY / threshold;
+        scrollProgressRef.current = Math.max(0, Math.min(1, raw));
+      };
+
+      ScrollTrigger.create({
+        trigger: container,
+        start: 'top 108px',
+        end: 'bottom top',
+        scrub: true,
+        onUpdate: (self) => {
+          scrollProgressRef.current = Math.max(
+            self.progress,
+            Math.max(
+              0,
+              Math.min(
+                1,
+                window.scrollY / Math.max(360, container.offsetHeight * 0.82)
+              )
+            )
+          );
+        },
+      });
+
+      if (stageWrapRef.current) {
+        gsap.to(stageWrapRef.current, {
+          y: -24,
           ease: 'none',
           scrollTrigger: {
             trigger: container,
-            start: 'top top',
+            start: 'top 108px',
             end: 'bottom top',
             scrub: true,
           },
         });
       }
+
+      window.addEventListener('scroll', updateScrollProgress, {passive: true});
+      return () => {
+        window.removeEventListener('scroll', updateScrollProgress);
+      };
     },
     {scope: heroRef, dependencies: [reducedMotion]}
   );
 
   return (
-    <Section grain ambientGlow className="pt-12 pb-16 sm:pt-20 sm:pb-24">
+    <Section grain ambientGlow className="pt-8 pb-12 sm:pt-16 sm:pb-20">
       <div
         ref={heroRef}
-        className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10"
+        className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-8"
       >
-        <div className="lg:col-span-7">
+        <div className="min-w-0 lg:col-span-6">
           <Eyebrow tone="green">{eyebrow}</Eyebrow>
           <h1 className="type-hero text-cream">
             {words.map((word, index) => (
@@ -107,12 +139,12 @@ export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
               </span>
             ))}
           </h1>
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:mt-6 sm:text-lg">
             {subheadline}
           </p>
           <div
             ref={ctaWrapRef}
-            className="mt-8 flex flex-wrap items-center gap-3 sm:gap-4"
+            className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4"
           >
             <Button href="/menu" variant="primary" size="lg">
               <span>Explore Drinks Menu</span>
@@ -124,23 +156,9 @@ export function HeroHome({eyebrow, headline, subheadline}: HeroHomeProps) {
           </div>
         </div>
 
-        <div className="flex justify-center lg:col-span-5">
-          <div
-            ref={logoWrapRef}
-            className="relative flex h-64 w-64 items-center justify-center sm:h-80 sm:w-80"
-          >
-            <div
-              aria-hidden="true"
-              className="glow-purple-spot absolute inset-0 rounded-full"
-            />
-            <Image
-              src="/brand/logo.png"
-              alt="Ten10 Cocktails shield emblem"
-              width={320}
-              height={320}
-              priority
-              className="relative z-10 h-56 w-56 object-contain drop-shadow-2xl sm:h-72 sm:w-72"
-            />
+        <div className="min-w-0 lg:col-span-6">
+          <div ref={stageWrapRef} className="w-full min-w-0">
+            <HeroDrinksStage scrollProgressRef={scrollProgressRef} />
           </div>
         </div>
       </div>

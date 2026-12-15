@@ -17,9 +17,18 @@ export interface AdminSessionPayload {
 
 function getSessionSecret(): string {
   const configured = process.env.ADMIN_SESSION_SECRET?.trim();
-  return configured && configured.length >= 16
-    ? configured
-    : EPHEMERAL_SESSION_SECRET;
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  const passcode = process.env.ADMIN_PASSCODE?.trim();
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
+  if (passcode || projectId) {
+    return crypto
+      .createHmac('sha256', passcode || 'ten10-session-key')
+      .update(`${projectId || 'ten10cocktails.co.ng'}:admin-session-v1`)
+      .digest('hex');
+  }
+  return EPHEMERAL_SESSION_SECRET;
 }
 
 export function validatePasscodeInput(passcode: unknown): {

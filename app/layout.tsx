@@ -12,6 +12,7 @@ import {SmoothScroll} from '@/components/motion/SmoothScroll';
 import {AppErrorBoundary} from '@/components/providers/AppErrorBoundary';
 import {ExtensionNoiseGuard} from '@/components/providers/ExtensionNoiseGuard';
 import {FirebaseProvider} from '@/components/providers/FirebaseProvider';
+import {SITE_CONFIG} from '@/lib/site-config';
 import './globals.css';
 
 const bricolage = Bricolage_Grotesque({
@@ -37,6 +38,10 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_CONFIG.siteUrl),
+  alternates: {
+    canonical: '/',
+  },
   title: {
     default: 'Ten10 Cocktails — A Perfect 10 at Every Event',
     template: '%s | Ten10 Cocktails',
@@ -49,6 +54,7 @@ export const metadata: Metadata = {
       'Cocktails, fresh juices, mixers and bar service for weddings, birthdays, corporate events and private parties across Lagos and Nigeria.',
     type: 'website',
     siteName: 'Ten10 Cocktails',
+    url: '/',
   },
   twitter: {
     card: 'summary_large_image',

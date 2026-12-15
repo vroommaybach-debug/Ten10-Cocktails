@@ -64,7 +64,7 @@ export async function verifyFirebaseAdminCaller(
     return {
       ok: false,
       status: 401,
-      error: 'Authentication required. Please sign in with Google first.',
+      error: 'Authentication required. Please sign in with your Email & Password first.',
     };
   }
 
@@ -101,7 +101,7 @@ export async function verifyFirebaseAdminCaller(
       return {
         ok: false,
         status: 401,
-        error: 'Session expired or invalid. Please sign in with Google again.',
+        error: 'Session expired or invalid. Please sign in with Email & Password again.',
       };
     }
 
@@ -119,7 +119,7 @@ export async function verifyFirebaseAdminCaller(
       return {
         ok: false,
         status: 403,
-        error: 'A verified Google email address is required for admin access.',
+        error: 'A verified operator email address is required for Firebase database access.',
       };
     }
 
@@ -146,7 +146,7 @@ export async function verifyFirebaseAdminCaller(
         ok: false,
         status: 403,
         error:
-          'This Google account is not authorized for Ten10 Cocktails admin access.',
+          'This Firebase operator account is not authorized for Ten10 Cocktails admin access.',
       };
     }
 
